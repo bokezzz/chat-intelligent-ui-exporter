@@ -1593,9 +1593,29 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     evaluateRemote.close = () => {closed = true;frame.remove();};
     return evaluateRemote;
   }
-  // Builds a self-contained Obsidian Prism ```viz raw``` block for one interactive card.
-  // Compiles dil.code into an inline function so Prism's strict CSP (no eval/new Function) works offline.
-  function prismVizBlock({dil, card = 0, images = {}, blocks = {}, text = null, title = ''} = {}) {
+  // Builds a compact ```chatgpt-card``` JSON data block (~2-4 KB) for Obsidian's local
+  // shared-runtime card renderer, avoiding repeating the ~230 KB runtime in every block.
+  // Pass {inlineRuntime: true} only if legacy self-contained Prism ```viz raw``` output is explicitly requested.
+  function obsidianCardBlock({dil, card = 0, images = {}, blocks = {}, text = null, title = ''} = {}) {
+    if (typeof dil?.code !== 'string' || !dil.code.trim()) return null;
+    const payload = {
+      v: 1,
+      title: String(title || '').replace(/[\r\n]/g, ' ').trim(),
+      card: Number(card) || 0,
+      dil,
+      images: images || {},
+      blocks: blocks || {},
+      text: text || pageText() || null,
+    };
+    const body = JSON.stringify(payload).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+    const runs = body.match(/`{3,}/g) || [];
+    const fence = '`'.repeat(Math.max(3, ...runs.map(r => r.length + 1)));
+    return `${fence}chatgpt-card\n${body}\n${fence}`;
+  }
+
+  function prismVizBlock(opts = {}) {
+    if (!opts?.inlineRuntime) return obsidianCardBlock(opts);
+    const {dil, card = 0, images = {}, blocks = {}, text = null, title = ''} = opts;
     if (typeof dil?.code !== 'string' || !dil.code.trim()) return null;
     const baseParams = ['DIL', '__dil', 'GenUI', 'Link', 'Cite', 'Entity', 'AsyncImage', 'AsyncImageGroup', 'FileCite', 'MemoryCite', 'LearningQuiz', 'Rating'];
     const extraParams = [].concat(dil.requiredComponents || []).filter(n => typeof n === 'string' && /^[A-Z][\w$]*$/.test(n) && !baseParams.includes(n));
@@ -1627,14 +1647,13 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
       '})();',
       '</script>',
     ].join('\n');
-    // Pick a fence longer than any backtick run inside the generated block.
     const runs = body.match(/`{3,}/g) || [];
     const fence = '`'.repeat(Math.max(3, ...runs.map(r => r.length + 1)));
     const safeTitle = String(title || '').replace(/["\r\n]/g, ' ').trim();
     const header = safeTitle ? `${fence}viz raw title="${safeTitle}"` : `${fence}viz raw`;
     return `${header}\n${body}\n${fence}`;
   }
-  const api = {evaluate, rescued, stateVariants, toMarkdown, segments, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient, prismVizBlock,
+  const api = {evaluate, rescued, stateVariants, toMarkdown, segments, toHtml, texHtml, unknownComponents, get CARD_CSS() {return cardCss();}, pageText, withImages, pictureList, validateCardHtml, markdownText, snapshotPng, appBlocks, standaloneHtml, appBlockCaptureHtml, appBlockPreview, sandboxClient, obsidianCardBlock, prismVizBlock,
     // HTML export: live cards, formulas, AppBlock frames, map places, and this file's own source
     // (run again inside every card frame of the exported page).
     LIVE_CSS, mathml, mountLive, morph, appBlockFrame, appBlockFrameHtml, setFrameHeight, copyText, placeOf, source:() => `(${dilRenderModule})(globalThis);`};

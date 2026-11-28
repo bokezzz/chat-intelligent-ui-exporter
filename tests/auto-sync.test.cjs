@@ -322,18 +322,32 @@ test('end-to-end resident page auto-syncs silently on sync:now and keeps manual 
   dom.window.close();
 });
 
-test('prismVizBlock builds a CSP-safe interactive Prism viz block that updates state on click without eval', async () => {
+test('prismVizBlock builds a compact chatgpt-card JSON block by default and supports mountLive interactive clicks', async () => {
   const dilRender = require('../extension/dil-render.js');
   const dil = {
     code: 'const [n, setN] = DIL.useState(1, {key:"n"}); DIL.render(__dil.jsx("card", {}, __dil.jsx("text", {}, "Count: " + n), __dil.jsx("button", {onClick: () => setN(n + 1)}, "Add")));',
   };
   const block = dilRender.prismVizBlock({dil, card: 0, title: 'Counter Card'});
   assert.ok(block);
-  assert.match(block, /^`{3,}viz raw title="Counter Card"\n/);
-  // Extract inner HTML/JS and execute inside a fresh JSDOM (no Function/eval called by mountLive).
-  const inner = block.replace(/^`+viz raw[^\n]*\n/, '').replace(/\n`+$/, '');
-  const dom = new JSDOM(`<!doctype html><html><head></head><body>${inner}</body></html>`, {runScripts: 'dangerously'});
+  assert.match(block, /^`{3,}chatgpt-card\n/);
+  assert.ok(block.length < 4096, 'compact block excludes inline 230KB runtime');
+
+  const jsonStr = block.replace(/^`+chatgpt-card[^\n]*\n/, '').replace(/\n`+$/, '');
+  const payload = JSON.parse(jsonStr);
+  assert.equal(payload.v, 1);
+  assert.equal(payload.title, 'Counter Card');
+
+  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="root"></div></body></html>');
   const w = dom.window;
+  dilRender.mountLive({
+    frame: 0,
+    card: payload.card,
+    dil: payload.dil,
+    images: payload.images,
+    blocks: payload.blocks,
+    text: payload.text,
+  }, w.document, {postMessage: () => {}});
+
   assert.match(w.document.getElementById('root').textContent, /Count: 1/);
   const btn = w.document.querySelector('button');
   assert.ok(btn, 'interactive button rendered');
