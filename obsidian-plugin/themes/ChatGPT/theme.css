@@ -1,0 +1,1070 @@
+/* ==========================================================================
+   ChatGPT × Apple Restraint Theme for Obsidian
+   Unified pure canvas (zero background blobs/glows), true window-centered
+   prose, edge-hover Apple sheet drawer on the left, frameless floating TOC
+   on the right, and ChatGPT's crisp sans-serif + borderless-vertical tables.
+   ========================================================================== */
+
+body {
+  /* Typography Stack — Apple SF / PingFang + Modern Sans */
+  --font-interface-theme: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  --font-text-theme: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  --font-monospace-theme: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "JetBrains Mono", "Cascadia Mono", "Microsoft YaHei UI", monospace;
+
+  /* Centered Reading Proportions — Restrained Apple Reading Measure */
+  --font-text-size: 16px;
+  --line-height-normal: 1.76;
+  --line-height-tight: 1.38;
+  --file-line-width: 660px;
+  --file-margins: 36px 48px 96px 48px;
+  --p-spacing: 1.18em;
+  --heading-spacing: 1.75em;
+
+  /* Headings — Quiet authority through weight & negative tracking, never loud color */
+  --inline-title-size: 1.7em;
+  --inline-title-weight: 650;
+  --inline-title-line-height: 1.3;
+  --inline-title-margin-bottom: 0.85em;
+
+  --h1-size: 1.52em;
+  --h2-size: 1.3em;
+  --h3-size: 1.14em;
+  --h4-size: 1.04em;
+  --h5-size: 0.98em;
+  --h6-size: 0.94em;
+
+  --h1-weight: 650;
+  --h2-weight: 600;
+  --h3-weight: 600;
+  --h4-weight: 600;
+  --h5-weight: 600;
+  --h6-weight: 600;
+
+  --h1-line-height: 1.32;
+  --h2-line-height: 1.38;
+  --h3-line-height: 1.44;
+  --h4-line-height: 1.5;
+
+  --bold-weight: 600;
+
+  /* Apple Geometry & Fluid Easing */
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+  --radius-xl: 18px;
+  --input-radius: 10px;
+  --button-radius: 8px;
+  --tab-radius: 8px;
+  --tab-radius-active: 8px;
+  --apple-ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Lists & Code */
+  --list-indent: 1.5em;
+  --list-spacing: 0.34em;
+  --list-bullet-size: 0.32em;
+  --code-size: 0.87em;
+  --code-radius: 12px;
+
+  /* Chrome Dimensions */
+  --header-height: 40px;
+  --ribbon-width: 42px;
+  --divider-width: 0px;
+}
+
+/* ==========================================================================
+   Light Mode — Pure White Unified Canvas (Zero Blobs, Cool Apple Neutrals)
+   ========================================================================== */
+.theme-light {
+  color-scheme: light;
+
+  --gpt-canvas: #ffffff;
+  --gpt-surface: #f5f5f7;
+  --gpt-drawer-bg: rgba(248, 248, 250, 0.88);
+  --gpt-hover: rgba(0, 0, 0, 0.042);
+  --gpt-active: rgba(0, 0, 0, 0.068);
+  --gpt-border: rgba(0, 0, 0, 0.075);
+  --gpt-border-subtle: rgba(0, 0, 0, 0.055);
+  --gpt-border-strong: rgba(0, 0, 0, 0.13);
+  --gpt-rail-line: rgba(0, 0, 0, 0.13);
+  --gpt-rail-line-active: #1d1d1f;
+  --gpt-rail-dot: #d97757;
+  --gpt-inline-code-bg: #f2f2f5;
+
+  /* Unified surface across entire window */
+  --background-primary: var(--gpt-canvas);
+  --background-primary-alt: var(--gpt-surface);
+  --background-secondary: var(--gpt-canvas);
+  --background-secondary-alt: var(--gpt-surface);
+
+  --background-modifier-hover: var(--gpt-hover);
+  --background-modifier-active-hover: rgba(0, 0, 0, 0.09);
+  --background-modifier-border: var(--gpt-border);
+  --background-modifier-border-hover: rgba(0, 0, 0, 0.15);
+  --background-modifier-border-focus: rgba(0, 113, 227, 0.45);
+  --background-modifier-form-field: #ffffff;
+
+  /* Apple Grayscale Hierarchy */
+  --text-normal: #1d1d1f;
+  --text-muted: #6e6e73;
+  --text-faint: #a1a1a6;
+  --text-on-accent: #ffffff;
+  --text-selection: rgba(0, 113, 227, 0.15);
+
+  --h1-color: #1d1d1f;
+  --h2-color: #1d1d1f;
+  --h3-color: #1d1d1f;
+  --h4-color: #1d1d1f;
+  --h5-color: #1d1d1f;
+  --h6-color: #6e6e73;
+  --inline-title-color: #1d1d1f;
+  --bold-color: #111113;
+  --italic-color: #1d1d1f;
+
+  /* Single Restrained Accent (Apple System Blue) */
+  --interactive-normal: #ffffff;
+  --interactive-hover: #f5f5f7;
+  --interactive-accent: #0071e3;
+  --interactive-accent-hover: #0077ed;
+  --link-color: #0066cc;
+  --link-color-hover: #004499;
+  --link-external-color: #0066cc;
+  --link-external-color-hover: #004499;
+  --link-unresolved-color: #86868b;
+
+  /* Navigation & Tabs */
+  --nav-item-color: #424245;
+  --nav-item-color-hover: #1d1d1f;
+  --nav-item-color-active: #1d1d1f;
+  --nav-item-background-hover: rgba(0, 0, 0, 0.04);
+  --nav-item-background-active: rgba(0, 0, 0, 0.065);
+  --nav-item-weight-active: 500;
+  --nav-indentation-guide-color: rgba(0, 0, 0, 0.06);
+
+  --tab-container-background: transparent;
+  --tab-background-active: #f5f5f7;
+  --tab-text-color: #86868b;
+  --tab-text-color-active: #1d1d1f;
+  --tab-text-color-focused: #1d1d1f;
+  --tab-text-color-focused-active: #1d1d1f;
+  --tab-text-color-focused-active-current: #1d1d1f;
+  --tab-outline-color: transparent;
+  --divider-color: transparent;
+  --divider-color-hover: rgba(0, 0, 0, 0.14);
+  --ribbon-background: transparent;
+  --ribbon-background-collapsed: transparent;
+  --titlebar-background: #ffffff;
+  --titlebar-background-focused: #ffffff;
+
+  /* Code & Syntax */
+  --code-background: #f5f5f7;
+  --code-normal: #1d1d1f;
+  --code-comment: #6e7781;
+  --code-function: #6f42c1;
+  --code-important: #cf222e;
+  --code-keyword: #cf222e;
+  --code-operator: #0550ae;
+  --code-property: #0550ae;
+  --code-punctuation: #24292f;
+  --code-string: #0a3069;
+  --code-tag: #116329;
+  --code-value: #0550ae;
+
+  /* Lists, Quotes, HR, Tables */
+  --list-marker-color: #86868b;
+  --indentation-guide-color: rgba(0, 0, 0, 0.06);
+  --indentation-guide-color-active: rgba(0, 0, 0, 0.15);
+  --blockquote-border-color: #d2d2d7;
+  --hr-color: rgba(0, 0, 0, 0.075);
+
+  --table-border-color: rgba(0, 0, 0, 0.07);
+  --table-header-border-color: rgba(0, 0, 0, 0.14);
+  --table-header-background: transparent;
+  --table-header-background-hover: transparent;
+  --table-header-weight: 600;
+  --table-header-color: #1d1d1f;
+
+  /* Floating Overlay Shadows (used ONLY when drawers/modals overlap content) */
+  --shadow-drawer: 0 12px 36px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --shadow-s: 0 2px 8px rgba(0, 0, 0, 0.05), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --shadow-l: 0 16px 40px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.05);
+
+  --scrollbar-bg: transparent;
+  --scrollbar-thumb-bg: rgba(0, 0, 0, 0.12);
+  --scrollbar-active-thumb-bg: rgba(0, 0, 0, 0.24);
+}
+
+/* ==========================================================================
+   Dark Mode — Pure Matte Apple Charcoal (#161618, Zero Neon Blobs/Glows)
+   ========================================================================== */
+.theme-dark {
+  color-scheme: dark;
+
+  --gpt-canvas: #161618;
+  --gpt-surface: #212124;
+  --gpt-drawer-bg: rgba(30, 30, 34, 0.86);
+  --gpt-hover: rgba(255, 255, 255, 0.055);
+  --gpt-active: rgba(255, 255, 255, 0.095);
+  --gpt-border: rgba(255, 255, 255, 0.09);
+  --gpt-border-subtle: rgba(255, 255, 255, 0.065);
+  --gpt-border-strong: rgba(255, 255, 255, 0.16);
+  --gpt-rail-line: rgba(255, 255, 255, 0.15);
+  --gpt-rail-line-active: #f5f5f7;
+  --gpt-rail-dot: #e08b6d;
+  --gpt-inline-code-bg: #26262a;
+
+  --background-primary: var(--gpt-canvas);
+  --background-primary-alt: var(--gpt-surface);
+  --background-secondary: var(--gpt-canvas);
+  --background-secondary-alt: var(--gpt-surface);
+
+  --background-modifier-hover: var(--gpt-hover);
+  --background-modifier-active-hover: rgba(255, 255, 255, 0.13);
+  --background-modifier-border: var(--gpt-border);
+  --background-modifier-border-hover: rgba(255, 255, 255, 0.18);
+  --background-modifier-border-focus: rgba(41, 151, 255, 0.5);
+  --background-modifier-form-field: #212124;
+
+  --text-normal: #f5f5f7;
+  --text-muted: #98989d;
+  --text-faint: #636366;
+  --text-on-accent: #ffffff;
+  --text-selection: rgba(41, 151, 255, 0.26);
+
+  --h1-color: #f5f5f7;
+  --h2-color: #f5f5f7;
+  --h3-color: #f5f5f7;
+  --h4-color: #f5f5f7;
+  --h5-color: #e5e5ea;
+  --h6-color: #98989d;
+  --inline-title-color: #ffffff;
+  --bold-color: #ffffff;
+  --italic-color: #f5f5f7;
+
+  --interactive-normal: #212124;
+  --interactive-hover: #2c2c30;
+  --interactive-accent: #0a84ff;
+  --interactive-accent-hover: #409cff;
+  --link-color: #2997ff;
+  --link-color-hover: #64b5f6;
+  --link-external-color: #2997ff;
+  --link-external-color-hover: #64b5f6;
+  --link-unresolved-color: #636366;
+
+  --nav-item-color: #d1d1d6;
+  --nav-item-color-hover: #f5f5f7;
+  --nav-item-color-active: #ffffff;
+  --nav-item-background-hover: rgba(255, 255, 255, 0.06);
+  --nav-item-background-active: rgba(255, 255, 255, 0.1);
+  --nav-item-weight-active: 500;
+  --nav-indentation-guide-color: rgba(255, 255, 255, 0.07);
+
+  --tab-container-background: transparent;
+  --tab-background-active: #242428;
+  --tab-text-color: #6e6e73;
+  --tab-text-color-active: #f5f5f7;
+  --tab-text-color-focused: #f5f5f7;
+  --tab-text-color-focused-active: #ffffff;
+  --tab-text-color-focused-active-current: #ffffff;
+  --tab-outline-color: transparent;
+  --divider-color: transparent;
+  --divider-color-hover: rgba(255, 255, 255, 0.16);
+  --ribbon-background: transparent;
+  --ribbon-background-collapsed: transparent;
+  --titlebar-background: #161618;
+  --titlebar-background-focused: #161618;
+
+  --code-background: #1e1e21;
+  --code-normal: #f5f5f7;
+  --code-comment: #8e8e93;
+  --code-function: #bf5af2;
+  --code-important: #ff453a;
+  --code-keyword: #ff6961;
+  --code-operator: #64d2ff;
+  --code-property: #64d2ff;
+  --code-punctuation: #d1d1d6;
+  --code-string: #5ac8fa;
+  --code-tag: #30d158;
+  --code-value: #64d2ff;
+
+  --list-marker-color: #8e8e93;
+  --indentation-guide-color: rgba(255, 255, 255, 0.07);
+  --indentation-guide-color-active: rgba(255, 255, 255, 0.16);
+  --blockquote-border-color: #3a3a3c;
+  --hr-color: rgba(255, 255, 255, 0.085);
+
+  --table-border-color: rgba(255, 255, 255, 0.08);
+  --table-header-border-color: rgba(255, 255, 255, 0.16);
+  --table-header-background: transparent;
+  --table-header-background-hover: transparent;
+  --table-header-weight: 600;
+  --table-header-color: #f5f5f7;
+
+  --shadow-drawer: 0 16px 42px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-s: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-l: 0 18px 44px rgba(0, 0, 0, 0.55);
+
+  --scrollbar-bg: transparent;
+  --scrollbar-thumb-bg: rgba(255, 255, 255, 0.12);
+  --scrollbar-active-thumb-bg: rgba(255, 255, 255, 0.24);
+}
+
+/* ==========================================================================
+   1. Left Margin Sidebar — Frameless Crisp Tree-Rail Style (Matches Ref Image)
+   Always visible in the left whitespace, zero background box, vertical rail
+   with `├─` / `└─` horizontal branch ticks, and centered prose stays 100% centered!
+   ========================================================================== */
+
+.workspace {
+  position: relative;
+  background-color: var(--background-primary);
+}
+
+/* Left Ribbon: Hidden at rest so the clean tree rail sits right along the left margin;
+   glides in only when pointer touches the very far-left 14px edge */
+.workspace-ribbon.mod-primary,
+.workspace-ribbon.mod-left {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  z-index: 36;
+  background-color: transparent !important;
+  border-right: none !important;
+  opacity: 0;
+  overflow: hidden;
+  transition: width 180ms var(--apple-ease), opacity 200ms var(--apple-ease);
+}
+
+.workspace-ribbon.mod-primary::before,
+.workspace-ribbon.mod-left::before {
+  display: none !important;
+}
+
+.workspace-ribbon.mod-primary:hover,
+.workspace-ribbon.mod-left:hover {
+  width: 42px;
+  opacity: 1;
+  background-color: var(--gpt-drawer-bg) !important;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--shadow-s);
+}
+
+/* Left File Explorer Split: Frameless, transparent, embedded into left whitespace */
+body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split:not(.is-sidedock-collapsed) {
+  position: absolute;
+  left: 20px;
+  top: 48px;
+  bottom: 24px;
+  width: 244px !important;
+  z-index: 25;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split .workspace-tabs,
+body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split .workspace-leaf,
+body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split .workspace-leaf-content {
+  background-color: transparent !important;
+}
+
+body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split > .workspace-leaf-resize-handle {
+  display: none !important;
+}
+
+/* Quiet top icons (Files/Search/Bookmarks & New Note/Folder): hidden at rest, reveal on hover */
+.mod-left-split .workspace-tab-header-container,
+.mod-left-split .nav-header {
+  background-color: transparent !important;
+  border: none !important;
+  opacity: 0;
+  transition: opacity 200ms var(--apple-ease);
+}
+
+.mod-left-split .workspace-tab-header-container {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 4px;
+}
+
+.mod-left-split .nav-header {
+  padding: 2px 4px 2px 4px;
+}
+
+.mod-left-split:hover .workspace-tab-header-container,
+.mod-left-split:hover .nav-header,
+.mod-left-split:focus-within .nav-header {
+  opacity: 0.85;
+}
+
+/* Subtle dotted leader `······` above the file tree (just like the reference image!) */
+.nav-files-container {
+  margin-left: 0;
+  padding: 2px 8px 28px 22px;
+  position: relative;
+}
+
+.nav-files-container::before {
+  content: "······";
+  display: block;
+  font-family: var(--font-monospace-theme);
+  font-size: 11px;
+  letter-spacing: 2.5px;
+  color: var(--text-faint);
+  opacity: 0.55;
+  padding: 0 0 8px 4px;
+  pointer-events: none;
+}
+
+/* Disable Obsidian's default child border line — precision SVG plugin draws exact connectors */
+.nav-files-container .tree-item-children {
+  border-inline-start: none !important;
+}
+
+/* Clean transparent rows; keep Obsidian's native flex geometry intact for exact DOM measurement */
+.nav-files-container .nav-file-title,
+.nav-files-container .nav-folder-title {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  padding-right: 8px;
+  margin-bottom: 1px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--text-muted);
+  background-color: transparent !important;
+  transition: color 140ms ease;
+}
+
+/* Subtle folder chevron right before folder name at every nesting depth */
+.nav-files-container .nav-folder-title .collapse-icon {
+  color: var(--text-faint);
+  opacity: 0.72;
+}
+
+.nav-files-container .nav-folder-title .collapse-icon svg.svg-icon {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2px;
+}
+
+.nav-files-container .nav-file-title:hover,
+.nav-files-container .nav-folder-title:hover {
+  color: var(--text-normal);
+  background-color: transparent !important;
+}
+
+.nav-files-container .nav-file-title.is-active {
+  color: var(--text-normal);
+  font-weight: 600;
+  background-color: transparent !important;
+}
+
+.nav-files-container .tree-item-self.has-focus,
+.nav-files-container .tree-item-self:focus {
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* Hide Vault profile switcher bar at the bottom of left sidebar until hovered */
+.mod-left-split .workspace-sidedock-vault-profile {
+  background-color: transparent !important;
+  border-top: none !important;
+  opacity: 0;
+  transition: opacity 200ms var(--apple-ease);
+}
+
+.mod-left-split:hover .workspace-sidedock-vault-profile {
+  opacity: 0.85;
+}
+
+/* On narrow windows (< 1180px), auto-collapse left rail to edge hover so centered prose is never covered */
+@media (max-width: 1180px) {
+  body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split:not(.is-sidedock-collapsed) {
+    opacity: 0;
+    pointer-events: none;
+    background-color: var(--gpt-drawer-bg) !important;
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border-radius: 14px;
+    padding: 8px;
+    box-shadow: var(--shadow-drawer);
+    transition: opacity 200ms var(--apple-ease);
+  }
+  body:not(.gpt-pin-left-sidebar) .workspace-ribbon.mod-primary:hover + .workspace-split.mod-left-split:not(.is-sidedock-collapsed),
+  body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split:not(.is-sidedock-collapsed):hover {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* ==========================================================================
+   2. Right Outline — Frameless Floating Margin TOC (Matches Reference Image 2)
+   Floats quietly in the right margin without pushing the centered prose off-axis!
+   ========================================================================== */
+
+body:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split:not(.is-sidedock-collapsed) {
+  position: absolute;
+  right: 28px;
+  top: 76px;
+  bottom: 32px;
+  width: 236px !important;
+  z-index: 20;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+body:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split .workspace-tabs,
+body:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split .workspace-leaf,
+body:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split .workspace-leaf-content {
+  background-color: transparent !important;
+}
+
+/* Remove vertical divider line on right outline */
+body:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split > .workspace-leaf-resize-handle {
+  display: none !important;
+}
+
+/* Hide noisy right-pane toolbars & search buttons at rest; reveal gently on hover */
+.mod-right-split .workspace-tab-header-container,
+.mod-right-split .nav-header,
+.mod-right-split .view-header {
+  background-color: transparent !important;
+  border: none !important;
+  opacity: 0;
+  transition: opacity 200ms var(--apple-ease);
+}
+
+.mod-right-split:hover .workspace-tab-header-container,
+.mod-right-split:hover .nav-header,
+.mod-right-split:focus-within .nav-header {
+  opacity: 0.85;
+}
+
+/* Compact the hidden header height so the floating TOC aligns gracefully near the top */
+body:not(.gpt-pin-right-sidebar) .mod-right-split .view-header {
+  display: none !important;
+}
+
+body:not(.gpt-pin-right-sidebar) .mod-right-split .workspace-tab-header-container {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 4px;
+}
+
+body:not(.gpt-pin-right-sidebar) .mod-right-split .nav-header {
+  padding: 2px 4px 4px 4px;
+}
+
+/* Minimalist Margin TOC Typography (quiet grey, clean spacing, no tree clutter) */
+.mod-right-split .workspace-leaf-content[data-type="outline"] .view-content {
+  padding: 4px 8px 24px 4px;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self {
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--text-faint);
+  padding-top: 4px;
+  padding-bottom: 4px;
+  border-radius: 6px;
+  background-color: transparent !important;
+  transition: color 150ms ease;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self:hover {
+  color: var(--text-normal);
+  background-color: transparent !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.is-active,
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-inner:hover {
+  color: var(--text-normal);
+  font-weight: 500;
+}
+
+/* Hide tree chevrons & indentation lines in Floating TOC unless hovered */
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-children {
+  border-inline-start: none !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .collapse-icon {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"]:hover .collapse-icon {
+  opacity: 0.4;
+}
+
+/* On narrow windows (< 1180px), auto-fade floating TOC so centered text is never overlapped */
+@media (max-width: 1180px) {
+  body:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split:not(.is-sidedock-collapsed) {
+    opacity: 0;
+    pointer-events: none;
+    background-color: var(--gpt-drawer-bg) !important;
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border-radius: 14px;
+    padding: 8px;
+    box-shadow: var(--shadow-drawer);
+    transition: opacity 200ms var(--apple-ease);
+  }
+}
+
+/* ==========================================================================
+   3. Quiet Chromeless Top Bar, Breadcrumbs & Status Bar
+   ========================================================================== */
+
+/* Top Tab Bar: No full-width divider line; whispers at rest, crisp on hover */
+.mod-root .workspace-tab-header-container {
+  background-color: var(--background-primary) !important;
+  border-bottom: none !important;
+  padding: 6px 14px;
+  height: 40px;
+  --tab-divider-color: transparent;
+}
+
+.mod-root .workspace-tab-header-container-inner,
+.mod-root .workspace-tab-header-new-tab,
+.mod-root .workspace-tab-header-tab-list,
+.sidebar-toggle-button {
+  opacity: 0.22;
+  transition: opacity 220ms var(--apple-ease);
+}
+
+.mod-root .workspace-tab-header-container:hover .workspace-tab-header-container-inner,
+.mod-root .workspace-tab-header-container:hover .workspace-tab-header-new-tab,
+.mod-root .workspace-tab-header-container:hover .workspace-tab-header-tab-list,
+.mod-root .workspace-tab-header-container:hover .sidebar-toggle-button {
+  opacity: 1;
+}
+
+.mod-root .workspace-tab-header {
+  border-radius: 8px !important;
+  padding: 0 3px;
+  margin: 0 2px;
+}
+
+.mod-root .workspace-tab-header::before,
+.mod-root .workspace-tab-header::after,
+.mod-root .workspace-tab-header-inner::after {
+  display: none !important;
+}
+
+.mod-root .workspace-tab-header-inner {
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.mod-root .workspace-tab-header.is-active .workspace-tab-header-inner {
+  background-color: var(--tab-background-active);
+  font-weight: 500;
+}
+
+/* Note View Header (Breadcrumbs & Mode Toggle): Invisible at rest, reveals on hover */
+.workspace-leaf-content[data-type="markdown"] .view-header {
+  background-color: transparent !important;
+  border-bottom: none !important;
+  height: 36px;
+  padding: 0 20px;
+  opacity: 0;
+  transition: opacity 200ms var(--apple-ease);
+}
+
+.workspace-leaf-content[data-type="markdown"] .view-header:hover {
+  opacity: 1;
+}
+
+.view-header-title-container {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.view-actions .clickable-icon {
+  color: var(--text-muted);
+  border-radius: 7px;
+}
+
+/* Status Bar: Completely hidden during reading, reveals when hovering bottom-right */
+.status-bar {
+  background-color: var(--gpt-drawer-bg);
+  backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid var(--gpt-border);
+  border-radius: 999px;
+  bottom: 12px;
+  right: 16px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  padding: 4px 12px;
+  opacity: 0;
+  transition: opacity 200ms var(--apple-ease);
+}
+
+.status-bar:hover {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   4. Centered Typography, Tables, Code & Cards (Apple Craft + ChatGPT Clarity)
+   ========================================================================== */
+
+.markdown-rendered,
+.markdown-source-view.mod-cm6 {
+  font-feature-settings: "kern" 1, "liga" 1;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.005em;
+}
+
+/* Ensure strict horizontal centering of prose container inside the full-width root */
+.markdown-preview-view.is-readable-line-width .markdown-preview-sizer,
+.markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer {
+  max-width: var(--file-line-width);
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+.markdown-rendered p {
+  margin-top: 0;
+  margin-bottom: var(--p-spacing);
+  line-height: var(--line-height-normal);
+}
+
+/* Headings */
+.markdown-rendered h1,
+.markdown-rendered h2,
+.markdown-rendered h3,
+.markdown-rendered h4,
+.markdown-rendered h5,
+.markdown-rendered h6 {
+  letter-spacing: -0.018em;
+  margin-top: 1.65em;
+  margin-bottom: 0.55em;
+}
+
+.markdown-rendered h1:first-child,
+.markdown-rendered h2:first-child,
+.markdown-rendered h3:first-child,
+.markdown-rendered h4:first-child {
+  margin-top: 0.2em;
+}
+
+.markdown-source-view.mod-cm6 .HyperMD-header {
+  padding-top: 0.8em !important;
+  padding-bottom: 0.28em !important;
+  letter-spacing: -0.018em;
+}
+
+.inline-title {
+  letter-spacing: -0.024em;
+  padding-bottom: 0.12em;
+}
+
+/* Bold & Subtle Apple-style Links */
+.markdown-rendered strong,
+.cm-s-obsidian span.cm-strong {
+  font-weight: 600;
+  color: var(--bold-color);
+}
+
+.markdown-rendered a.internal-link,
+.markdown-rendered a.external-link {
+  text-decoration: none;
+  border-bottom: 1px solid rgba(0, 102, 204, 0.28);
+  transition: border-color 140ms ease;
+}
+
+.theme-dark .markdown-rendered a.internal-link,
+.theme-dark .markdown-rendered a.external-link {
+  border-bottom-color: rgba(41, 151, 255, 0.32);
+}
+
+.markdown-rendered a.internal-link:hover,
+.markdown-rendered a.external-link:hover {
+  border-bottom-color: currentColor;
+}
+
+/* Lists */
+.markdown-rendered ul,
+.markdown-rendered ol {
+  margin-top: 0.35em;
+  margin-bottom: 1.15em;
+  padding-inline-start: 1.45em;
+}
+
+.markdown-rendered li {
+  margin-bottom: 0.36em;
+  line-height: var(--line-height-normal);
+}
+
+.markdown-source-view.mod-cm6 .HyperMD-list-line {
+  padding-top: 0.15em;
+  padding-bottom: 0.15em;
+}
+
+/* Hairline Horizontal Divider */
+.markdown-rendered hr,
+.markdown-source-view.mod-cm6 .hr {
+  margin: 2em 0;
+  border: none;
+  border-top: 1px solid var(--hr-color);
+}
+
+/* Editor Line Numbers: Hidden at rest to preserve pure centered symmetry, whisper on gutter hover */
+.markdown-source-view.mod-cm6 .cm-gutters {
+  color: var(--text-faint);
+  opacity: 0;
+  font-size: 11px;
+  padding-right: 12px;
+  background-color: transparent !important;
+  border-right: none !important;
+  transition: opacity 180ms ease;
+}
+
+.markdown-source-view.mod-cm6 .cm-gutters:hover {
+  opacity: 0.55;
+}
+
+/* Metadata / Properties Panel */
+.metadata-container {
+  background-color: transparent;
+  border: 1px solid var(--gpt-border-subtle);
+  border-radius: 12px;
+  padding: 8px 14px;
+  margin-bottom: 1.6em;
+  font-size: 13px;
+}
+
+/* ChatGPT Borderless-Vertical Minimal Tables */
+.markdown-rendered table,
+.markdown-source-view.mod-cm6 .cm-table-widget table {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  margin: 1.3em 0 1.6em 0;
+  font-size: 0.94em;
+  line-height: 1.58;
+  border: none !important;
+}
+
+.markdown-source-view.mod-cm6 .cm-embed-block.cm-table-widget,
+.markdown-source-view.mod-cm6 .table-wrapper {
+  width: 100%;
+}
+
+.markdown-rendered th,
+.markdown-source-view.mod-cm6 .cm-table-widget th {
+  font-weight: 600 !important;
+  color: var(--table-header-color);
+  text-align: left;
+  background-color: transparent !important;
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: 1px solid var(--table-header-border-color) !important;
+  padding: 10px 16px 10px 0 !important;
+}
+
+.markdown-rendered td,
+.markdown-source-view.mod-cm6 .cm-table-widget td {
+  color: var(--text-normal);
+  background-color: transparent !important;
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-bottom: 1px solid var(--table-border-color) !important;
+  padding: 10px 16px 10px 0 !important;
+  vertical-align: top;
+}
+
+.markdown-rendered th:last-child,
+.markdown-rendered td:last-child,
+.markdown-source-view.mod-cm6 .cm-table-widget th:last-child,
+.markdown-source-view.mod-cm6 .cm-table-widget td:last-child {
+  padding-right: 0 !important;
+}
+
+.markdown-source-view.mod-cm6 .cm-table-widget td:focus-within,
+.markdown-source-view.mod-cm6 .cm-table-widget th:focus-within {
+  background-color: var(--gpt-hover) !important;
+  border-radius: 4px;
+}
+
+/* Inline Code & Fenced Code Blocks */
+.markdown-rendered :not(pre) > code,
+.cm-s-obsidian span.cm-inline-code {
+  background-color: var(--gpt-inline-code-bg) !important;
+  color: var(--text-normal) !important;
+  font-family: var(--font-monospace-theme);
+  font-size: 0.855em;
+  font-weight: 500;
+  padding: 0.16em 0.42em;
+  border-radius: 5px;
+  border: none;
+}
+
+.markdown-rendered pre {
+  background-color: var(--code-background) !important;
+  border: 1px solid var(--gpt-border-subtle);
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin: 1.2em 0;
+  overflow-x: auto;
+}
+
+.markdown-rendered pre code {
+  background-color: transparent !important;
+  padding: 0;
+  font-size: 13.5px;
+  line-height: 1.62;
+}
+
+.markdown-source-view.mod-cm6 .HyperMD-codeblock {
+  background-color: var(--code-background) !important;
+  font-size: 13.5px;
+  line-height: 1.62;
+}
+
+.markdown-source-view.mod-cm6 .HyperMD-codeblock-begin {
+  border-top: 1px solid var(--gpt-border-subtle);
+  border-top-left-radius: 12px !important;
+  border-top-right-radius: 12px !important;
+  padding-top: 10px !important;
+}
+
+.markdown-source-view.mod-cm6 .HyperMD-codeblock-end {
+  border-bottom: 1px solid var(--gpt-border-subtle);
+  border-bottom-left-radius: 12px !important;
+  border-bottom-right-radius: 12px !important;
+  padding-bottom: 10px !important;
+}
+
+/* Blockquotes & Unified Surface Callouts */
+.markdown-rendered blockquote,
+.markdown-source-view.mod-cm6 .HyperMD-quote {
+  border-inline-start: 2.5px solid var(--blockquote-border-color);
+  padding: 2px 0 2px 16px;
+  color: var(--text-muted);
+  font-style: normal;
+  margin: 1.15em 0;
+}
+
+.callout {
+  background-color: var(--gpt-surface) !important;
+  border: 1px solid var(--gpt-border-subtle) !important;
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 1.2em 0;
+  mix-blend-mode: normal;
+}
+
+.markdown-rendered img,
+.markdown-source-view.mod-cm6 .image-embed img {
+  border-radius: 10px;
+}
+
+/* Prism Interactive Cards — Quiet border harmonizing with Apple canvas */
+.prism-container,
+.block-language-viz {
+  margin: 1.25em 0;
+}
+
+/* Modals, Popovers & Menus — Apple Glass Sheet only on true overlay layers */
+.modal,
+.prompt,
+.menu,
+.suggestion-container {
+  background-color: var(--gpt-drawer-bg) !important;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-radius: 14px;
+  border: 1px solid var(--gpt-border);
+  box-shadow: var(--shadow-l);
+}
+
+.suggestion-item,
+.menu-item {
+  border-radius: 8px;
+}
+
+/* Ultra-subtle Scrollbars (invisible until scrolling/hovering) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 999px;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-bg);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-active-thumb-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   Style Settings Integration (obsidian-style-settings plugin)
+   ========================================================================== */
+
+/* @settings
+name: ChatGPT Theme (Apple Centered Edition)
+id: chatgpt-web-theme
+settings:
+  - id: file-line-width
+    title: 居中阅读区宽度
+    description: 默认 660px（Apple 黄金居中阅读宽度，两侧大片留白）
+    type: variable-number-slider
+    default: 660
+    min: 560
+    max: 960
+    step: 20
+    format: px
+  - id: font-text-size
+    title: 正文字号
+    description: 默认 16px
+    type: variable-number-slider
+    default: 16
+    min: 14
+    max: 19
+    step: 0.5
+    format: px
+  - id: line-height-normal
+    title: 正文行高
+    description: 默认 1.76
+    type: variable-number-slider
+    default: 1.76
+    min: 1.5
+    max: 2.0
+    step: 0.02
+  - id: gpt-pin-left-sidebar
+    title: 固定显示左侧文件栏（关闭边缘悬停自动隐藏）
+    description: 默认关闭（左侧自动收起为边缘感应悬浮抽屉，保证正文居中）
+    type: class-toggle
+    default: false
+  - id: gpt-pin-right-sidebar
+    title: 恢复右侧栏传统面板边框
+    description: 默认关闭（右侧大纲化为无框透明页边悬浮目录）
+    type: class-toggle
+    default: false
+*/

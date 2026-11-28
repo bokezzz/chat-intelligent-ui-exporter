@@ -397,6 +397,38 @@
   const saveVault = handle => db('readwrite', s => s.put(handle, 'vault'));
   const isVault = async handle => {try {await handle.getDirectoryHandle('.obsidian');return true;} catch {return false;}};
 
+  // Installs or updates the bundled companion plugin into <Vault>/.obsidian/plugins/apple-tree-rail/
+  // and registers it inside .obsidian/community-plugins.json if not already listed.
+  async function installCompanionPlugin(vault, files = {}) {
+    if (!(await isVault(vault))) throw Error(t('obs.pluginNeedVaultRoot'));
+    const obsDir = await vault.getDirectoryHandle('.obsidian', {create: false});
+    const pluginsDir = await obsDir.getDirectoryHandle('plugins', {create: true});
+    const pluginId = 'apple-tree-rail';
+    const targetDir = await pluginsDir.getDirectoryHandle(pluginId, {create: true});
+    const writeText = async (dir, name, text, mime = 'text/plain') => {
+      const writable = await (await dir.getFileHandle(name, {create: true})).createWritable();
+      await writable.write(new Blob([String(text ?? '')], {type: mime}));
+      await writable.close();
+    };
+    for (const [name, content] of Object.entries(files)) {
+      const mime = name.endsWith('.json') ? 'application/json' : name.endsWith('.css') ? 'text/css' : 'text/javascript';
+      await writeText(targetDir, name, content, mime);
+    }
+    let enabledList = await readJsonFile(obsDir, 'community-plugins.json');
+    let autoRegistered = false;
+    if (Array.isArray(enabledList)) {
+      if (!enabledList.includes(pluginId)) {
+        enabledList = [...enabledList, pluginId];
+        await writeText(obsDir, 'community-plugins.json', JSON.stringify(enabledList, null, 2), 'application/json');
+        autoRegistered = true;
+      }
+    } else if (enabledList === null) {
+      await writeText(obsDir, 'community-plugins.json', JSON.stringify([pluginId], null, 2), 'application/json');
+      autoRegistered = true;
+    }
+    return {pluginId, path: `.obsidian/plugins/${pluginId}`, autoRegistered};
+  }
+
   // The relay tab opens in the background. It comes to the front only when it needs a click: the
   // first time (choose a folder) and when Chrome asks again to allow writing. Otherwise it writes,
   // tells the ChatGPT tab (which opens the note in Obsidian) and closes itself.
@@ -425,13 +457,13 @@
     try {$('version').textContent = `v${chrome.runtime.getManifest().version}`;} catch {}
     const params = new URLSearchParams(win.location.search), tabId = Number(params.get('tab')), jobId = params.get('job');
     const isSyncParam = params.get('sync') === '1';
-    const isScan = params.get('scan') === '1', isMkdir = params.get('mkdir') === '1', isMove = params.get('move') === '1', isDelete = params.get('delete') === '1';
+    const isScan = params.get('scan') === '1', isMkdir = params.get('mkdir') === '1', isMove = params.get('move') === '1', isDelete = params.get('delete') === '1', isInstallPlugin = params.get('installPlugin') === '1';
     const scanBase = params.get('base') || 'ChatGPT-Raw', mkdirCat = params.get('cat') || '';
     const moveFrom = params.get('from') || '', moveTo = params.get('to') || '', moveFolder = params.get('folder') || '';
     const delKind = params.get('kind') || 'chat', delSub = params.get('sub') || '', delCid = params.get('cid') || '';
     // ?setup: opened from the panel's 更改笔记文件夹 to see or change the folder; nothing is sent.
     const setup = params.has('setup');let changed = false;
-    if (!setup && !isScan && !isMkdir && !isMove && !isDelete && (!tabId || !jobId)) {say(t('obs.alone'), true);return;}
+    if (!setup && !isScan && !isMkdir && !isMove && !isDelete && !isInstallPlugin && (!tabId || !jobId)) {say(t('obs.alone'), true);return;}
 
     let job = null, folder = null, port = null, done = false;
     const isSilentSync = () => !!(job?.meta?.mode === 'sync' && !job?.meta?.interactive) || (isSyncParam && !job);
@@ -451,7 +483,7 @@
       if (!folder) {
         dest(t('obs.noFolder'), false);show('pick');
         if (setup) {say(t('obs.setupNone'));hint(t('obs.setupHint'));}
-        else if (isScan || isMkdir || isMove || isDelete) {say(t('obs.firstUse'));hint(t('obs.firstHint'));front();}
+        else if (isScan || isMkdir || isMove || isDelete || isInstallPlugin) {say(t('obs.firstUse'));hint(t('obs.firstHint'));front();}
         else if (job) {
           if (isSilentSync()) {
             if (port) port.postMessage({type: 'need_permission', reason: 'pick'});
@@ -466,6 +498,39 @@
       const perm = await folder.queryPermission({mode: 'readwrite'});
       dest(`${folder.name}${notePath()}`);remember(folder.name);
       log(t('obs.permState', perm));
+      if (isInstallPlugin) {
+        if (perm === 'granted') {
+          try {
+            const loadAsset = async rel => {
+              const res = await win.fetch(chrome.runtime.getURL(rel));
+              if (!res.ok) throw Error(`Failed to read ${rel}`);
+              return res.text();
+            };
+            const [manifestJson, mainJs, stylesCss, dilRenderJs] = await Promise.all([
+              loadAsset('obsidian-plugin/manifest.json'),
+              loadAsset('obsidian-plugin/main.js'),
+              loadAsset('obsidian-plugin/styles.css'),
+              loadAsset('dil-render.js'),
+            ]);
+            const res = await installCompanionPlugin(folder, {
+              'manifest.json': manifestJson,
+              'main.js': mainJs,
+              'styles.css': stylesCss,
+              'dil-render.js': dilRenderJs,
+            });
+            dest(`${folder.name} / ${res.path}`, true);
+            show('repick');hint('');
+            say(t('obs.pluginInstalled', folder.name));
+          } catch (e) {
+            show('repick');front();
+            say(t('obs.writeFailed', e?.message || e), true);
+          }
+        } else {
+          show('grant', 'repick');front();
+          say(t('obs.needGrant', folder.name));hint(t('obs.grantHint'));
+        }
+        return;
+      }
       if (isDelete) {
         if (perm === 'granted') {
           try {
@@ -598,7 +663,7 @@
     $('pick').onclick = pick;$('repick').onclick = pick;$('write').onclick = write;
     $('grant').onclick = async () => {const perm = await folder.requestPermission({mode: 'readwrite'});log(`requestPermission → ${perm}`);if (perm === 'granted') {notifyGranted();if (job) write(); else refresh();} else refresh();};
 
-    if (setup || isScan || isMkdir || isMove || isDelete) {$('convLab').hidden = true;$('conv').textContent = t('obs.folderLabel');refresh();return;}
+    if (setup || isScan || isMkdir || isMove || isDelete || isInstallPlugin) {$('convLab').hidden = true;$('conv').textContent = t('obs.folderLabel');refresh();return;}
     const take = receiver();let received = 0;
     port = chrome.tabs.connect(tabId, {name: `obsidian:${jobId}`, frameId: 0});
     port.onMessage.addListener(message => {
@@ -617,7 +682,7 @@
     refresh();
   }
 
-  const api = {CHUNK, safeSegment, safePath, uniqueName, toBase64, fromBase64, obsidianUrl, sendJob, receiver, writeJob, syncFolderName, scanSyncRoot, moveSyncFolder, deleteSyncFolder, writeSyncJob, boot};
+  const api = {CHUNK, safeSegment, safePath, uniqueName, toBase64, fromBase64, obsidianUrl, sendJob, receiver, writeJob, syncFolderName, scanSyncRoot, moveSyncFolder, deleteSyncFolder, installCompanionPlugin, writeSyncJob, boot};
   root.ChatExportObsidian = api;
   if (typeof module !== 'undefined') module.exports = api;
   // The page shows the language picked in the settings (read first), or the browser's.

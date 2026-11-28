@@ -61,7 +61,7 @@ This extension reads the conversation the way the ChatGPT page does and writes i
 | **Markdown package** | `.zip` | Keeping everything: Markdown plus original images, card pictures, attached and generated files. |
 | **HTML page** | `.html` (or `.html.zip`) | Reading and sharing. Looks like ChatGPT, and the cards are interactive. |
 | **PDF (print)** | via the print dialog | Printing and handing in. Real text you can select and search, A4 layout. |
-| **Obsidian** | a note in your vault | Saves into a folder you pick and opens the note. |
+| **Obsidian** | a note in your vault | Saves or auto-syncs into your vault. Includes a bundled [Obsidian Companion Plugin](obsidian-plugin/README.md) (one-click install under *Settings → Obsidian*) for zero-iframe interactive cards, chat bubbles & tree rail. |
 
 You can export a whole conversation or only the messages you tick, from saved chats (`/c/…`) and shared links (`/share/…`). Long conversations usually finish in about a second, even with the tab in the background.
 

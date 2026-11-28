@@ -1,0 +1,368 @@
+/* ==========================================================================
+   Part 1: Precision SVG Tree Rail & Draggable Spring Orb
+   ========================================================================== */
+
+.apple-rail-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: visible;
+}
+
+.apple-rail-spine {
+  stroke: var(--gpt-rail-line, rgba(0, 0, 0, 0.13));
+  stroke-width: 1px;
+  fill: none;
+}
+
+.apple-rail-tick {
+  stroke: var(--gpt-rail-line, rgba(0, 0, 0, 0.15));
+  stroke-width: 1px;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.apple-rail-tick.is-active {
+  stroke: var(--gpt-rail-dot, #d97757);
+  stroke-width: 1.5px;
+}
+
+.apple-rail-connector {
+  stroke: var(--gpt-rail-line, rgba(0, 0, 0, 0.13));
+  stroke-width: 1px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.apple-rail-connector-active {
+  stroke: var(--gpt-rail-dot, #d97757);
+  stroke-width: 1.25px;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.apple-rail-orb {
+  fill: var(--background-primary, #ffffff);
+  stroke: var(--gpt-rail-dot, #d97757);
+  stroke-width: 1.8px;
+  transition: r 140ms ease;
+}
+
+.apple-rail-hit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 20px;
+  z-index: 6;
+  cursor: ns-resize;
+  background: transparent;
+}
+
+.nav-files-container .tree-item-self.is-rail-preview {
+  color: var(--text-normal) !important;
+}
+
+.nav-files-container::-webkit-scrollbar {
+  width: 3px;
+}
+
+.nav-files-container::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+.nav-files-container:hover::-webkit-scrollbar-thumb {
+  background-color: var(--gpt-rail-line, rgba(0, 0, 0, 0.12));
+}
+
+/* ==========================================================================
+   Part 2: ChatGPT Exported Conversation Seamless Reader
+   (Non-destructive rendering for `chat-intelligent-ui-exporter` notes)
+   ========================================================================== */
+
+/* Hide redundant `conversation` filename inline-title & bulky metadata box */
+.is-chatgpt-export-view .markdown-preview-view .inline-title {
+  display: none !important;
+}
+
+.is-chatgpt-export-view:not(.show-raw-props) .markdown-preview-view .metadata-container {
+  display: none !important;
+}
+
+/* Clean conversation title & compact Apple-style metadata pill row */
+.is-chatgpt-export-view .markdown-preview-view .el-h1 h1 {
+  font-size: 1.68em;
+  font-weight: 650;
+  letter-spacing: -0.022em;
+  margin-top: 0.1em !important;
+  margin-bottom: 0.35em !important;
+  line-height: 1.3;
+}
+
+.gpt-conv-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 1.8em;
+  padding-bottom: 1em;
+  border-bottom: 1px solid var(--gpt-border-subtle, rgba(0, 0, 0, 0.06));
+  font-size: 12.5px;
+  color: var(--text-faint, #86868b);
+  user-select: none;
+}
+
+.gpt-meta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background-color: var(--gpt-surface, #f5f5f7);
+  color: var(--text-muted, #6e6e73);
+  font-family: var(--font-monospace-theme);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.gpt-meta-dot {
+  opacity: 0.45;
+}
+
+.gpt-meta-link,
+.gpt-meta-toggle {
+  color: var(--text-faint, #86868b) !important;
+  text-decoration: none !important;
+  border-bottom: none !important;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.gpt-meta-link:hover,
+.gpt-meta-toggle:hover {
+  color: var(--text-normal, #1d1d1f) !important;
+}
+
+/* Hide clunky `## 我`, `## ChatGPT` headings and turn-separator `<hr>` rules */
+.is-chatgpt-export-view .markdown-preview-view .gpt-turn-user-h2,
+.is-chatgpt-export-view .markdown-preview-view .gpt-turn-assistant-h2,
+.is-chatgpt-export-view .markdown-preview-view .gpt-turn-hr {
+  display: none !important;
+}
+
+/* User Message Container — Right-aligned like ChatGPT Web */
+.gpt-user-turn-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 22px 0 18px 0 !important;
+}
+
+.gpt-user-turn-block.is-first-user-block {
+  margin-top: 4px !important;
+}
+
+.gpt-user-turn-block > p {
+  margin: 0 !important;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+/* Side-by-side Thumbnail Gallery for Uploaded Textbook Photos / Screenshots */
+.gpt-user-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  max-width: 88%;
+}
+
+.gpt-user-attachments .internal-embed.image-embed,
+.gpt-user-attachments > img {
+  display: block;
+  width: 148px;
+  height: 192px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--gpt-border, rgba(0, 0, 0, 0.08));
+  background-color: var(--gpt-surface, #f5f5f7);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  cursor: zoom-in;
+  transition: transform 180ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 180ms ease;
+}
+
+/* Single landscape screenshot adapts cleanly */
+.gpt-user-attachments:has(> :only-child) .internal-embed.image-embed,
+.gpt-user-attachments:has(> :only-child) > img {
+  width: auto;
+  max-width: 280px;
+  height: auto;
+  max-height: 210px;
+}
+
+.gpt-user-attachments .internal-embed.image-embed:hover,
+.gpt-user-attachments > img:hover {
+  transform: translateY(-2px) scale(1.015);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.09);
+}
+
+.gpt-user-attachments .internal-embed.image-embed img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 0 !important;
+  display: block;
+  cursor: zoom-in;
+}
+
+/* Right-aligned Rounded User Chat Bubble (#f4f4f4 light / #2f2f2f dark, exact ChatGPT Web) */
+.gpt-user-bubble {
+  display: inline-block;
+  background-color: #f4f4f4;
+  color: var(--text-normal, #0d0d0d);
+  padding: 11px 18px;
+  border-radius: 20px;
+  max-width: 78%;
+  font-size: 0.98em;
+  line-height: 1.62;
+  text-align: left;
+  word-break: break-word;
+}
+
+.theme-dark .gpt-user-bubble {
+  background-color: #2f2f2f;
+  color: #ececec;
+}
+
+/* Collapsed pill for GPT's internal vision-crop `![代码运行图表]` sandbox images */
+.gpt-sandbox-img-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background-color: var(--gpt-surface, #f5f5f7);
+  border: 1px solid var(--gpt-border-subtle, rgba(0, 0, 0, 0.06));
+  color: var(--text-faint, #86868b);
+  font-size: 12px;
+  cursor: zoom-in;
+  user-select: none;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.gpt-sandbox-img-pill:hover {
+  color: var(--text-normal, #1d1d1f);
+  background-color: var(--gpt-hover, rgba(0, 0, 0, 0.05));
+}
+
+.gpt-sandbox-img-pill .internal-embed {
+  display: none !important;
+}
+
+/* Assistant Charts / Images — Clickable zoom & restrained max height */
+.is-chatgpt-export-view .markdown-preview-view .el-p:not(.gpt-user-turn-block) .internal-embed.image-embed img {
+  max-height: 420px;
+  width: auto;
+  object-fit: contain;
+  border: 1px solid var(--gpt-border-subtle, rgba(0, 0, 0, 0.06));
+  border-radius: 12px;
+  cursor: zoom-in;
+}
+
+/* Outline Panel Purification: Clean user question pills & muted `ChatGPT` wrapper label */
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-user-item {
+  color: var(--text-normal) !important;
+  font-weight: 500;
+  margin-top: 6px;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-user-item .gpt-outline-q-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 0 5px;
+  margin-right: 5px;
+  border-radius: 999px;
+  background-color: var(--gpt-surface, #f5f5f7);
+  color: var(--text-muted, #6e6e73);
+  vertical-align: 1px;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-assistant-item {
+  display: none !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item:has(> .gpt-outline-assistant-item) > .tree-item-children {
+  margin-inline-start: 0 !important;
+  padding-inline-start: 0 !important;
+}
+
+/* Apple Lightbox Modal for High-Res Textbook Photo Inspection */
+.gpt-image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background-color: rgba(15, 15, 18, 0.82);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  cursor: zoom-out;
+  animation: gptLightboxFadeIn 180ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.gpt-image-lightbox img {
+  max-width: 92vw;
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  transition: transform 120ms ease-out;
+  cursor: grab;
+}
+
+.gpt-lightbox-hint {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+@keyframes gptLightboxFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   Part 3: Shared-Runtime `chatgpt-card` Native Host
+   ========================================================================== */
+.gpt-dil-card-host {
+  margin: 1.15em 0;
+  width: 100%;
+}
+
+.gpt-dil-card-fallback {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background-color: var(--gpt-surface, #f5f5f7);
+  border: 1px solid var(--gpt-border-subtle, rgba(0, 0, 0, 0.08));
+  font-size: 0.95em;
+}
+

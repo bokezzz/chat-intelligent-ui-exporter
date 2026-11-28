@@ -355,6 +355,28 @@ test('prismVizBlock builds a compact chatgpt-card JSON block by default and supp
   await new Promise(r => setTimeout(r, 15));
   assert.match(w.document.getElementById('root').textContent, /Count: 2/);
   dom.window.close();
+
+  // Legacy Prism inline runtime option still works when obsidianCardFormat === 'prism'
+  const legacyBlock = dilRender.prismVizBlock({dil, card: 0, title: 'Counter Card', inlineRuntime: true});
+  assert.match(legacyBlock, /^`{3,}viz raw title="Counter Card"\n/);
+});
+
+test('installCompanionPlugin writes bundled plugin files into .obsidian/plugins/apple-tree-rail and registers in community-plugins.json', async () => {
+  const vault = memFolder('MyObsidianVault');
+  await vault.getDirectoryHandle('.obsidian', {create: true});
+  const res = await ob.installCompanionPlugin(vault, {
+    'manifest.json': '{"id":"apple-tree-rail"}',
+    'main.js': 'module.exports = class {};',
+    'styles.css': '.ok{}',
+    'dil-render.js': '// runtime',
+  });
+  assert.equal(res.pluginId, 'apple-tree-rail');
+  assert.equal(res.autoRegistered, true);
+  assert.ok(at(vault, '.obsidian/plugins/apple-tree-rail/manifest.json'));
+  assert.ok(at(vault, '.obsidian/plugins/apple-tree-rail/dil-render.js'));
+  const listBlob = at(vault, '.obsidian/community-plugins.json');
+  const listText = await listBlob.text();
+  assert.deepEqual(JSON.parse(listText), ['apple-tree-rail']);
 });
 
 test('writeSyncJob migrates an existing synced chat folder to a new category subfolder and removes the old folder', async () => {

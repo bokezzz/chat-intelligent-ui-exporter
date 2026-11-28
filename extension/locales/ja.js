@@ -601,4 +601,13 @@
     "set.chats.deleteDirConfirmCount": "Obsidian からフォルダ「{0}」と中の同期済みチャット {1} 件を削除しますか？（ChatGPT 側の元チャットは削除されません）",
     "status.syncDeleted": "Obsidian から削除しました",
   "status.syncScanned": "{0} 個のサブフォルダを検出しました",
+  "set.obsidianCardFormat": "カードブロック形式",
+  "set.obsidianCardFormat.card": "専用プラグイン · 軽量 chatgpt-card ブロック（高速・白画面なし）",
+  "set.obsidianCardFormat.prism": "Prism 互換 · 自己完結型 viz raw ブロック（1枚約 230 KB）",
+  "set.obsidianCardFormat.cardShort": "専用軽量",
+  "set.obsPlugin": "専用 Obsidian プラグイン",
+  "set.obsPlugin.desc": "高速カード描画・チャットバブル・ツリーレール",
+  "set.obsPlugin.button": "Vault に導入…",
+  "obs.pluginInstalled": "専用プラグインを「{0}/.obsidian/plugins/apple-tree-rail/」に導入しました。Obsidian を再起動すると有効になります。",
+  "obs.pluginNeedVaultRoot": "先に .obsidian を含む Obsidian 保管庫のルートフォルダを選択してください。",
 };

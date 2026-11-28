@@ -601,4 +601,13 @@
     "set.chats.deleteDirConfirmCount": "Удалить папку «{0}» и все {1} синхронизированных чатов внутри неё из Obsidian? (Исходные чаты в ChatGPT не будут затронуты)",
     "status.syncDeleted": "Удалено из Obsidian",
   "status.syncScanned": "Найдено подпапок: {0}",
+  "set.obsidianCardFormat": "Формат блока карточки",
+  "set.obsidianCardFormat.card": "Плагин-компаньон · Лёгкий блок chatgpt-card (мгновенно)",
+  "set.obsidianCardFormat.prism": "Prism · Автономный блок viz raw (~230 КБ на карточку)",
+  "set.obsidianCardFormat.cardShort": "Компаньон",
+  "set.obsPlugin": "Плагин-компаньон для Obsidian",
+  "set.obsPlugin.desc": "Быстрые карточки, пузыри чата и направляющая дерева",
+  "set.obsPlugin.button": "Установить в хранилище…",
+  "obs.pluginInstalled": "Плагин установлен в «{0}/.obsidian/plugins/apple-tree-rail/». Перезапустите Obsidian для активации.",
+  "obs.pluginNeedVaultRoot": "Сначала выберите корневую папку хранилища Obsidian (содержащую .obsidian).",
 };

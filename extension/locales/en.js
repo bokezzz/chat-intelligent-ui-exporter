@@ -615,4 +615,13 @@
     "set.chats.deleteDirConfirmCount": "Delete folder \"{0}\" and all {1} synced chats inside it from Obsidian? (Your original ChatGPT chats are not affected.)",
     "status.syncDeleted": "Deleted from Obsidian",
   "status.syncScanned": "Found {0} subfolders",
+  "set.obsidianCardFormat": "Card block format",
+  "set.obsidianCardFormat.card": "Companion plugin · Compact chatgpt-card JSON (instant, no lag)",
+  "set.obsidianCardFormat.prism": "Prism · Self-contained viz raw block (~230 KB per card)",
+  "set.obsidianCardFormat.cardShort": "Companion",
+  "set.obsPlugin": "Companion Obsidian plugin",
+  "set.obsPlugin.desc": "Zero-iframe card renderer, chat bubbles & tree rail",
+  "set.obsPlugin.button": "Install to Vault…",
+  "obs.pluginInstalled": "Companion plugin installed into \"{0}/.obsidian/plugins/apple-tree-rail/\". Reload or restart Obsidian to activate it.",
+  "obs.pluginNeedVaultRoot": "Please select the root folder of your Obsidian Vault (the folder containing .obsidian) first.",
 };

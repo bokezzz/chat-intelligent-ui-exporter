@@ -52,6 +52,7 @@
     shortcut:()=>chrome.tabs.create({url:'chrome://extensions/shortcuts'}),
     // 笔记文件夹 → 更改…: obsidian.html keeps the folder, so the choice is made there.
     obsFolder:()=>chrome.tabs.create({url:chrome.runtime.getURL('obsidian.html?setup=1')}),
+    obsPlugin:()=>chrome.tabs.create({url:chrome.runtime.getURL('obsidian.html?installPlugin=1')}),
     reset:async()=>{await store.reset();say(t('panel.resetDone'));},
     raw:async()=>{const target=popup?(chatTab(tab)?tab:null):await lastChatTab();if(!target)return say(t('panel.needChat'),true);
       say(t('panel.rawRunning'));try{const r=await call({type:'panel:raw'},target);say(r?.status||r?.error||'',!!r?.error);}catch(e){say(e.message,true);}},

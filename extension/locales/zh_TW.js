@@ -601,4 +601,13 @@
     "set.chats.deleteDirConfirmCount": "確認從 Obsidian 刪除目錄「{0}」及其中的 {1} 則已同步歸檔？（不會刪除 ChatGPT 裡的原對話）",
     "status.syncDeleted": "已從 Obsidian 刪除",
   "status.syncScanned": "已掃描到 {0} 個子目錄",
+  "set.obsidianCardFormat": "卡片程式碼區塊格式",
+  "set.obsidianCardFormat.card": "配套外掛 · 輕量 chatgpt-card 資料區塊（秒開零白屏，推薦）",
+  "set.obsidianCardFormat.prism": "Prism 相容 · 自包含 viz raw 區塊（每張約 230 KB）",
+  "set.obsidianCardFormat.cardShort": "輕量外掛",
+  "set.obsPlugin": "配套 Obsidian 外掛",
+  "set.obsPlugin.desc": "提供輕量卡片秒畫、對話氣泡燈箱與樹狀軌道",
+  "set.obsPlugin.button": "安裝至 Vault…",
+  "obs.pluginInstalled": "已將配套外掛安裝並註冊至「{0}/.obsidian/plugins/apple-tree-rail/」，重新啟動或重載 Obsidian 即可生效。",
+  "obs.pluginNeedVaultRoot": "請先選擇包含 .obsidian 目錄的 Obsidian 儲存庫根目錄，再安裝配套外掛。",
 };

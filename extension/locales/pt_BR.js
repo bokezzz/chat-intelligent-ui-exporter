@@ -601,4 +601,13 @@
     "set.chats.deleteDirConfirmCount": "Excluir a pasta \"{0}\" e todas as {1} conversas sincronizadas nela do Obsidian? (Suas conversas originais no ChatGPT não serão afetadas)",
     "status.syncDeleted": "Excluído do Obsidian",
   "status.syncScanned": "{0} subpastas encontradas",
+  "set.obsidianCardFormat": "Formato do bloco de cartão",
+  "set.obsidianCardFormat.card": "Plugin complementar · Bloco leve chatgpt-card (instantâneo)",
+  "set.obsidianCardFormat.prism": "Prism · Bloco autônomo viz raw (~230 KB por cartão)",
+  "set.obsidianCardFormat.cardShort": "Plugin leve",
+  "set.obsPlugin": "Plugin complementar do Obsidian",
+  "set.obsPlugin.desc": "Cartões rápidos, balões de conversa e trilho de árvore",
+  "set.obsPlugin.button": "Instalar no Vault…",
+  "obs.pluginInstalled": "Plugin instalado em \"{0}/.obsidian/plugins/apple-tree-rail/\". Reinicie ou recarregue o Obsidian para ativá-lo.",
+  "obs.pluginNeedVaultRoot": "Selecione primeiro a pasta raiz do seu cofre do Obsidian (que contém .obsidian).",
 };

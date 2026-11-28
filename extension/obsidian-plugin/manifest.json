@@ -1,0 +1,9 @@
+{
+  "id": "apple-tree-rail",
+  "name": "ChatGPT Companion & Tree Rail",
+  "version": "1.3.5",
+  "minAppVersion": "1.6.0",
+  "description": "Zero-iframe shared-runtime renderer for ChatGPT interactive cards (chatgpt-card / ui-card), ChatGPT bubble & lightbox conversation view, and SVG spring-physics file tree rail.",
+  "author": "bokezzz",
+  "isDesktopOnly": false
+}

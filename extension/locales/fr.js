@@ -601,4 +601,13 @@
     "set.chats.deleteDirConfirmCount": "Supprimer le dossier « {0} » et ses {1} discussions synchronisées d’Obsidian ? (Vos discussions d’origine dans ChatGPT ne sont pas affectées)",
     "status.syncDeleted": "Supprimé d’Obsidian",
   "status.syncScanned": "{0} sous-dossiers trouvés",
+  "set.obsidianCardFormat": "Format des blocs de carte",
+  "set.obsidianCardFormat.card": "Module compagnon · Bloc léger chatgpt-card (instantané)",
+  "set.obsidianCardFormat.prism": "Prism · Bloc autonome viz raw (~230 Ko par carte)",
+  "set.obsidianCardFormat.cardShort": "Compagnon",
+  "set.obsPlugin": "Module compagnon Obsidian",
+  "set.obsPlugin.desc": "Rendu rapide des cartes, bulles de discussion et rail",
+  "set.obsPlugin.button": "Installer dans le coffre…",
+  "obs.pluginInstalled": "Module installé dans « {0}/.obsidian/plugins/apple-tree-rail/ ». Redémarrez Obsidian pour l’activer.",
+  "obs.pluginNeedVaultRoot": "Veuillez d’abord sélectionner le dossier racine de votre coffre Obsidian (contenant .obsidian).",
 };

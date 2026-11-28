@@ -46,6 +46,8 @@
       {key:'autoSyncSubfolder',label:t('set.autoSyncSubfolder'),value:v=>v.autoSyncSubfolder||'ChatGPT-Raw',mono:true,control:'text',width:130},
       {key:'autoSyncMode',label:t('set.autoSyncMode'),value:v=>v.autoSyncMode==='all'?t('set.autoSyncMode.all'):v.autoSyncMode==='selected'?t('set.autoSyncMode.selected'):t('set.autoSyncMode.off'),wrap:true,control:'seg',options:[['off',t('set.off')],['selected',t('set.autoSyncMode.selectedShort')],['all',t('set.autoSyncMode.allShort')]]},
       {key:'autoSyncPrismCards',label:t('set.autoSyncPrismCards'),value:onOff('set.autoSyncPrismCards.on'),control:'switch'},
+      {key:'obsidianCardFormat',label:t('set.obsidianCardFormat'),dep:true,dim:v=>!v.autoSyncPrismCards,value:v=>v.obsidianCardFormat==='prism'?t('set.obsidianCardFormat.prism'):t('set.obsidianCardFormat.card'),control:'seg',options:[['card',t('set.obsidianCardFormat.cardShort')],['prism','Prism']]},
+      {key:'obsPlugin',label:t('set.obsPlugin'),value:()=>t('set.obsPlugin.desc'),control:'button',text:t('set.obsPlugin.button')},
       {key:'autoSyncImages',label:t('set.autoSyncImages'),value:onOff('set.on'),control:'switch'},
       {key:'autoSyncAttachments',label:t('set.autoSyncAttachments'),value:onOff('set.on'),control:'switch'},
       {key:'autoSyncUi',label:t('set.autoSyncUi'),value:onOff('set.on'),control:'switch'},

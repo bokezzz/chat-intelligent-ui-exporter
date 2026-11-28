@@ -601,4 +601,13 @@
     "set.chats.deleteDirConfirmCount": "¿Eliminar la carpeta \"{0}\" y sus {1} chats sincronizados de Obsidian? (Tus chats originales en ChatGPT no se verán afectados)",
     "status.syncDeleted": "Eliminado de Obsidian",
   "status.syncScanned": "{0} subcarpetas encontradas",
+  "set.obsidianCardFormat": "Formato de bloque de tarjeta",
+  "set.obsidianCardFormat.card": "Complemento · Bloque ligero chatgpt-card (instantáneo)",
+  "set.obsidianCardFormat.prism": "Prism · Bloque autónomo viz raw (~230 KB por tarjeta)",
+  "set.obsidianCardFormat.cardShort": "Ligero",
+  "set.obsPlugin": "Complemento para Obsidian",
+  "set.obsPlugin.desc": "Tarjetas rápidas, burbujas de chat y guía de árbol",
+  "set.obsPlugin.button": "Instalar en Vault…",
+  "obs.pluginInstalled": "Complemento instalado en \"{0}/.obsidian/plugins/apple-tree-rail/\". Reinicia o recarga Obsidian para activarlo.",
+  "obs.pluginNeedVaultRoot": "Selecciona primero la carpeta raíz de tu bóveda de Obsidian (la que contiene .obsidian).",
 };

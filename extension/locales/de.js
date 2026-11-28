@@ -601,4 +601,13 @@
     "set.chats.deleteDirConfirmCount": "Den Ordner „{0}“ samt {1} synchronisierten Chats aus Obsidian löschen? (Deine Original-Chats in ChatGPT bleiben erhalten)",
     "status.syncDeleted": "Aus Obsidian gelöscht",
   "status.syncScanned": "{0} Unterordner gefunden",
+  "set.obsidianCardFormat": "Kartenblock-Format",
+  "set.obsidianCardFormat.card": "Begleit-Plugin · Kompakter chatgpt-card-Block (sofort geladen)",
+  "set.obsidianCardFormat.prism": "Prism · Eigenständiger viz-raw-Block (~230 KB pro Karte)",
+  "set.obsidianCardFormat.cardShort": "Begleit-Plugin",
+  "set.obsPlugin": "Obsidian-Begleit-Plugin",
+  "set.obsPlugin.desc": "Schnelle Karten, Chat-Blasen und Dateibaum-Schiene",
+  "set.obsPlugin.button": "Im Vault installieren…",
+  "obs.pluginInstalled": "Begleit-Plugin in „{0}/.obsidian/plugins/apple-tree-rail/“ installiert. Obsidian neu starten oder neu laden, um es zu aktivieren.",
+  "obs.pluginNeedVaultRoot": "Bitte zuerst den Stammordner deines Obsidian-Vaults (mit dem Ordner .obsidian) auswählen.",
 };

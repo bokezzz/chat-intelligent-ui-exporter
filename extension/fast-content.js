@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.3.4';
+  const version='1.3.5';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -239,15 +239,15 @@
   // Pictures already drawn in the card are left out of the folded text.
   // Every card's outcome (table, png or text, and why a table fell back) goes into manifest.json.
   // Cards without a picture are reported once per message: how many, and the first reason.
-  async function cardMarkdown(m,assets,warnings,cards,pdf,prism=false){let n=0,cardIdx=0;const parts=[],failed=[];for(const s of m.segments)parts.push(await (async()=>{
+  async function cardMarkdown(m,assets,warnings,cards,pdf,prism=false,cardFormat='card'){let n=0,cardIdx=0;const parts=[],failed=[];for(const s of m.segments)parts.push(await (async()=>{
     let fallback;
     const html=htmlCards()&&!pdf,list=s.kind==='card'?(s.list||(html?s.looseList:null)):null;
     const idx=s.kind==='card'?cardIdx++:-1;
     if(s.kind==='card'&&prism&&m.dil?.code&&dilRender?.prismVizBlock){
       try{
-        const viz=dilRender.prismVizBlock({dil:{...m.dil,contentReferences:m.contentReferences},card:idx,images:m.cardPictures||{},title:t('md.card')});
+        const viz=dilRender.prismVizBlock({dil:{...m.dil,contentReferences:m.contentReferences},card:idx,images:m.cardPictures||{},title:t('md.card'),inlineRuntime:cardFormat==='prism'});
         if(viz){
-          cards.push({messageId:m.id,card:++n,layout:'prism'});
+          cards.push({messageId:m.id,card:++n,layout:cardFormat==='prism'?'prism':'chatgpt-card'});
           return viz;
         }
       }catch(e){fallback=e?.message||String(e);}
@@ -299,7 +299,8 @@
       const fallbackText=escapeProseHtml()||pdf?original.mdEscaped??original.md:original.md;
       const withCards=zip&&saveUi&&original.segments&&(original.staticMd||original.segments.some(s=>s.kind==='card'));
       const usePrism=mode==='obsidian'&&!!cfg().autoSyncPrismCards;
-      const text=withCards?((html?htmlSegments(original):await cardMarkdown(original,assets,warnings,cards,pdf,usePrism)).trim()||fallbackText):original.staticMd||fallbackText;
+      const cardFmt=cfg().obsidianCardFormat==='prism'?'prism':'card';
+      const text=withCards?((html?htmlSegments(original):await cardMarkdown(original,assets,warnings,cards,pdf,usePrism,cardFmt)).trim()||fallbackText):original.staticMd||fallbackText;
       const md=!original.staticMd&&original.rescuedMd?`${text}\n\n${original.rescuedMd}`:text;
       // Components added by ChatGPT after this version: their text is kept, and the note says which ones.
       if(original.unknownComponents?.length)warnings.push(`${original.id}: ${t('warn.unknownComponents',original.unknownComponents.join(', '))}`);
@@ -549,7 +550,7 @@
   function closeSidebar(){host.hidden=true;placeDock();}
   $('close').onclick=closeSidebar;$('sbBackdrop').onclick=closeSidebar;$('gear').onclick=$('gear2').onclick=()=>showView('settings');$('back').onclick=()=>showView('list');
   const panelSettings=UI.mountSettings($('setMain'),settings,{
-    action:name=>{if(name==='raw')rawExport();else if(name==='obsFolder')send({type:'obsidian:setup'}).catch(e=>fail(e.message));else if(name==='reset')settings.reset();else if(name==='shortcut')send({type:'open:shortcuts'}).catch(e=>fail(e.message));},
+    action:name=>{if(name==='raw')rawExport();else if(name==='obsFolder')send({type:'obsidian:setup'}).catch(e=>fail(e.message));else if(name==='obsPlugin')send({type:'obsidian:installPlugin'}).catch(e=>fail(e.message));else if(name==='reset')settings.reset();else if(name==='shortcut')send({type:'open:shortcuts'}).catch(e=>fail(e.message));},
     // A page script cannot open extension pages; the background opens the explanation in a new tab.
     help:topic=>send({type:'open:help',topic}).catch(e=>fail(e.message)),
     commands:()=>send({type:'commands:get'}).then(r=>r.commands)});
