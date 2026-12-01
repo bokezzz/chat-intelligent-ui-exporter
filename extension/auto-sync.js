@@ -180,6 +180,29 @@
         return m;
       }),
       dequeuePersistent: id => writeKey(STORAGE_KEYS.queue, m => {delete m[id];return m;}),
+      removeRecord: async id => {
+        if (!id) return;
+        await writeKey(STORAGE_KEYS.state, m => {delete m[id];return m;});
+        await writeKey(STORAGE_KEYS.chatCategory, m => {delete m[id];return m;});
+        await writeKey(STORAGE_KEYS.tracked, m => {delete m[id];return m;});
+        await writeKey(STORAGE_KEYS.queue, m => {delete m[id];return m;});
+      },
+      removeCategoryTree: async cat => {
+        const clean = normalizeCategory(cat);
+        if (!clean) return;
+        const prefix = clean + '/';
+        const matches = c => c === clean || (c && c.startsWith(prefix));
+        await writeKey(STORAGE_KEYS.categories, list => list.filter(c => !matches(c)), true);
+        const dropIds = new Set();
+        await writeKey(STORAGE_KEYS.chatCategory, m => {
+          for (const [id, c] of Object.entries(m)) if (matches(c)) {dropIds.add(id);delete m[id];}
+          return m;
+        });
+        await writeKey(STORAGE_KEYS.state, m => {
+          for (const [id, rec] of Object.entries(m)) if (dropIds.has(id) || matches(rec?.category || '')) delete m[id];
+          return m;
+        });
+      },
       onChange: fn => {listeners.add(fn);return () => listeners.delete(fn);},
     };
   }

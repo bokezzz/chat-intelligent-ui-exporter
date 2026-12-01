@@ -3,10 +3,26 @@
 const { Plugin, PluginSettingTab, Setting, MarkdownView, MarkdownRenderer } = require('obsidian');
 
 const DEFAULT_SETTINGS = {
+  enableFluidChrome: true,
   enableCardRenderer: true,
   enableConversationView: true,
-  enableTreeRail: true
+  enableTreeRail: true,
+  leftDrawerClosed: null,
+  rightDrawerClosed: null
 };
+
+/* ==========================================================================
+   Global Cached Media Query & Constructable Stylesheet Singletons
+   (Zero per-frame matchMedia allocation & zero-copy Shadow DOM CSSOM sharing)
+   ========================================================================== */
+const REDUCED_MOTION_MQ =
+  typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+let prefersReducedMotion = Boolean(REDUCED_MOTION_MQ?.matches);
+REDUCED_MOTION_MQ?.addEventListener?.('change', (e) => {
+  prefersReducedMotion = e.matches;
+});
 
 let sharedDilRuntime = null;
 function loadDilRuntime(plugin) {
@@ -27,7 +43,7 @@ function loadDilRuntime(plugin) {
 }
 
 const SHADOW_PATCH_CSS = `
-:host { display: block; width: 100%; }
+:host { display: block; width: 100%; contain: layout style; }
 .dil-shadow-body {
   position: relative;
   width: 100%;
@@ -79,11 +95,179 @@ const SHADOW_PATCH_CSS = `
 }
 `;
 
+let sharedPatchSheet = null;
+let sharedFullUiSheet = null;
+
+function getSharedPatchSheet() {
+  if (sharedPatchSheet) return sharedPatchSheet;
+  if (typeof CSSStyleSheet !== 'undefined' && CSSStyleSheet.prototype.replaceSync) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(SHADOW_PATCH_CSS);
+    sharedPatchSheet = sheet;
+  }
+  return sharedPatchSheet;
+}
+
+function getSharedFullUiSheet(runtime) {
+  if (sharedFullUiSheet) return sharedFullUiSheet;
+  if (typeof CSSStyleSheet !== 'undefined' && CSSStyleSheet.prototype.replaceSync) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`${runtime.CARD_CSS}\n${runtime.LIVE_CSS}\n${SHADOW_PATCH_CSS}`);
+    sharedFullUiSheet = sheet;
+  }
+  return sharedFullUiSheet;
+}
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const RAIL_X = 8.5;
 
+function clamp(v, min, max) {
+  return v < min ? min : v > max ? max : v;
+}
+
 /* ==========================================================================
-   Helper: Detect & Parse ChatGPT Exported Conversation Metadata & Turn Ranges
+   Helper: Proxy Click to Hidden Native Obsidian Action Buttons with Exact
+   Anchor Coordinates (Prevents `display: none` menus from flying to (0, 0)!)
+   ========================================================================== */
+function dispatchAnchoredNativeClick(nativeEl, anchorBtnEl, event, placement = 'bottom-start') {
+  if (!nativeEl) return;
+  if (!anchorBtnEl?.isConnected) {
+    nativeEl.click();
+    return;
+  }
+
+  const r = anchorBtnEl.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) {
+    nativeEl.click();
+    return;
+  }
+
+  const prevMenus = new Set(document.querySelectorAll('body > .menu'));
+  const proxyRect =
+    placement === 'right'
+      ? {
+          x: r.right + 8,
+          y: r.top,
+          left: r.right + 8,
+          top: r.top,
+          right: r.right + 8,
+          bottom: r.bottom,
+          width: 0,
+          height: r.height,
+          toJSON() {
+            return this;
+          }
+        }
+      : {
+          x: r.left,
+          y: r.top,
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom + 4,
+          width: r.width,
+          height: r.height + 4,
+          toJSON() {
+            return this;
+          }
+        };
+
+  const patchTargets = [];
+  const candidates = [
+    nativeEl,
+    nativeEl.parentElement,
+    ...Array.from(nativeEl.querySelectorAll('.clickable-icon'))
+  ];
+  for (const c of candidates) {
+    if (c && !patchTargets.includes(c)) patchTargets.push(c);
+  }
+
+  const savedOwn = patchTargets.map((el) => ({
+    el,
+    hasOwn: Object.prototype.hasOwnProperty.call(el, 'getBoundingClientRect'),
+    prev: el.getBoundingClientRect
+  }));
+
+  for (const { el } of savedOwn) {
+    el.getBoundingClientRect = () => proxyRect;
+  }
+
+  const cx = placement === 'right' ? r.right + 8 : r.left + r.width / 2;
+  const cy = placement === 'right' ? r.top + r.height / 2 : r.bottom + 6;
+
+  try {
+    nativeEl.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        clientX: cx,
+        clientY: cy
+      })
+    );
+  } finally {
+    for (const { el, hasOwn, prev } of savedOwn) {
+      if (hasOwn) el.getBoundingClientRect = prev;
+      else delete el.getBoundingClientRect;
+    }
+  }
+
+  const snapNewMenus = () => {
+    const menus = document.querySelectorAll('body > .menu');
+    for (const menuEl of menus) {
+      if (prevMenus.has(menuEl)) continue;
+      const mw = menuEl.offsetWidth || 216;
+      const mh = menuEl.offsetHeight || 240;
+
+      if (placement === 'right') {
+        const targetLeft = Math.round(r.right + 10);
+        const targetTop = clamp(
+          Math.round(r.top - 4),
+          12,
+          Math.max(12, window.innerHeight - mh - 12)
+        );
+        menuEl.style.left = `${targetLeft}px`;
+        menuEl.style.top = `${targetTop}px`;
+        menuEl.style.right = 'auto';
+        menuEl.style.bottom = 'auto';
+        menuEl.style.maxHeight = `${Math.max(180, window.innerHeight - targetTop - 14)}px`;
+        menuEl.style.transformOrigin = 'left top';
+      } else if (placement === 'bottom-end') {
+        const targetLeft = clamp(
+          Math.round(r.right - mw + 6),
+          12,
+          Math.max(12, window.innerWidth - mw - 12)
+        );
+        const targetTop = Math.round(r.bottom + 6);
+        menuEl.style.left = `${targetLeft}px`;
+        menuEl.style.top = `${targetTop}px`;
+        menuEl.style.right = 'auto';
+        menuEl.style.bottom = 'auto';
+        menuEl.style.maxHeight = `${Math.max(180, window.innerHeight - targetTop - 14)}px`;
+        menuEl.style.transformOrigin = 'top right';
+      } else {
+        const targetLeft = clamp(
+          Math.round(r.left - 4),
+          12,
+          Math.max(12, window.innerWidth - mw - 12)
+        );
+        const targetTop = Math.round(r.bottom + 6);
+        menuEl.style.left = `${targetLeft}px`;
+        menuEl.style.top = `${targetTop}px`;
+        menuEl.style.right = 'auto';
+        menuEl.style.bottom = 'auto';
+        menuEl.style.maxHeight = `${Math.max(180, window.innerHeight - targetTop - 14)}px`;
+        menuEl.style.transformOrigin = 'top left';
+      }
+    }
+  };
+
+  snapNewMenus();
+  requestAnimationFrame(snapNewMenus);
+}
+
+/* ==========================================================================
+   Helper: Detect & Parse ChatGPT Exported Conversation Metadata & Smart Title
    ========================================================================== */
 function isChatGptFile(app, file) {
   if (!file) return false;
@@ -94,6 +278,35 @@ function isChatGptFile(app, file) {
   if (typeof fm.source === 'string' && fm.source.includes('chatgpt.com')) return true;
   if (Array.isArray(fm.tags) && fm.tags.includes('chatgpt')) return true;
   return false;
+}
+
+function getSmartLeafTitle(app, leaf, fallbackHeaderEl) {
+  const file = leaf?.view?.file;
+  if (file) {
+    const cache = app.metadataCache.getFileCache(file);
+    if (isChatGptFile(app, file) || file.basename === 'conversation') {
+      const fmTitle = cache?.frontmatter?.title;
+      if (typeof fmTitle === 'string' && fmTitle.trim()) {
+        return { title: fmTitle.trim(), isChat: true };
+      }
+      const h1 = cache?.headings?.find((h) => h.level === 1);
+      if (h1 && h1.heading?.trim()) {
+        return { title: h1.heading.trim(), isChat: true };
+      }
+      if (file.parent?.name && file.basename === 'conversation') {
+        const cleanParent = file.parent.name
+          .replace(/\s*-\s*\d{4}-\d{2}-\d{2}\s*\([a-f0-9]+\)\s*$/i, '')
+          .trim();
+        if (cleanParent) return { title: cleanParent, isChat: true };
+      }
+    }
+    return { title: file.basename, isChat: isChatGptFile(app, file) };
+  }
+  const headerTitle =
+    fallbackHeaderEl?.querySelector('.workspace-tab-header-inner-title')?.textContent?.trim() ||
+    leaf?.getDisplayText?.()?.trim() ||
+    '新标签页';
+  return { title: headerTitle, isChat: false };
 }
 
 function getConversationStructure(app, file) {
@@ -135,8 +348,1961 @@ function getConversationStructure(app, file) {
   return { fm, firstH1Line, userTurns, assistantHeadings };
 }
 
+function findUserTurnAtLine(userTurns, line) {
+  let lo = 0;
+  let hi = userTurns.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const t = userTurns[mid];
+    if (line < t.headingLine) {
+      hi = mid - 1;
+    } else if (line > t.endLine) {
+      lo = mid + 1;
+    } else {
+      return t;
+    }
+  }
+  return null;
+}
+
 /* ==========================================================================
-   Part 1: Precision SVG Tree Rail & Draggable Spring Orb Controller
+   Engine 1A: MagneticLiquidDock (Zero-Reflow Cached Geometry Edition)
+   ========================================================================== */
+const SIDEBAR_ICON_SVG = (isExpanded) => `
+<svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="2.25" y="3" width="13.5" height="12" rx="2.6" />
+  ${isExpanded ? '<rect x="3.4" y="4.15" width="3.8" height="9.7" rx="1.2" fill="currentColor" fill-opacity="0.24" stroke="none" />' : ''}
+  <line x1="7.35" y1="3.4" x2="7.35" y2="14.6" />
+</svg>`;
+
+class MagneticLiquidDock {
+  constructor(app, plugin) {
+    this.app = app;
+    this.plugin = plugin;
+    this.dockW = 42;
+    this.svgPad = 20;
+    this.svgExtraRight = 10;
+
+    this.cachedHeight = 180;
+    this.cachedRectLeft = 14;
+    this.cachedRectTop = 300;
+    this.lastSvgW = 0;
+    this.lastSvgH = 0;
+    this.lastHullD = '';
+    this.lastSig = '';
+
+    this.pointerX = null;
+    this.pointerY = null;
+    this.bulgeAmp = 0;
+    this.bulgeVAmp = 0;
+    this.bulgeY = 80;
+    this.bulgeVY = 0;
+
+    this.spotY = 24;
+    this.spotVY = 0;
+    this.spotOpacity = 0;
+    this.spotVOpacity = 0;
+    this.hasSpotInit = false;
+
+    this.tipY = 24;
+    this.tipVY = 0;
+    this.tipVisible = false;
+    this.tipDelayTimer = null;
+    this.tipHideTimer = null;
+    this.hoveredItem = null;
+
+    this.items = [];
+    this.rafId = null;
+    this.lastTime = 0;
+    this.syncQueued = false;
+
+    this.mount();
+  }
+
+  mount() {
+    const workspaceEl = this.app.workspace.containerEl;
+    if (!workspaceEl) return;
+
+    workspaceEl.querySelectorAll('.apple-fluid-dock').forEach((n) => n.remove());
+    document.body.classList.add('has-apple-fluid-dock');
+
+    this.el = document.createElement('div');
+    this.el.className = 'apple-fluid-dock';
+    this.el.setAttribute('role', 'toolbar');
+    this.el.setAttribute('aria-label', '快捷工具坞');
+
+    const uid = Math.random().toString(36).slice(2, 8);
+    this.svg = document.createElementNS(SVG_NS, 'svg');
+    this.svg.setAttribute('class', 'apple-dock-svg');
+    this.svg.setAttribute('aria-hidden', 'true');
+
+    const defs = document.createElementNS(SVG_NS, 'defs');
+    const shadowFilter = document.createElementNS(SVG_NS, 'filter');
+    shadowFilter.setAttribute('id', `apple-dock-sh-${uid}`);
+    shadowFilter.setAttribute('x', '-30%');
+    shadowFilter.setAttribute('y', '-10%');
+    shadowFilter.setAttribute('width', '165%');
+    shadowFilter.setAttribute('height', '124%');
+    const feDrop = document.createElementNS(SVG_NS, 'feDropShadow');
+    feDrop.setAttribute('dx', '0');
+    feDrop.setAttribute('dy', '5');
+    feDrop.setAttribute('stdDeviation', '7');
+    feDrop.setAttribute('flood-color', '#000000');
+    feDrop.setAttribute('flood-opacity', '0.065');
+    feDrop.setAttribute('class', 'apple-dock-fe-shadow');
+    shadowFilter.appendChild(feDrop);
+    defs.appendChild(shadowFilter);
+
+    this.rimGrad = document.createElementNS(SVG_NS, 'linearGradient');
+    this.rimGrad.setAttribute('id', `apple-dock-rim-${uid}`);
+    this.rimGrad.setAttribute('gradientUnits', 'userSpaceOnUse');
+    this.rimGrad.setAttribute('x1', '0');
+    this.rimGrad.setAttribute('y1', '0');
+    this.rimGrad.setAttribute('x2', '48');
+    this.rimGrad.setAttribute('y2', '180');
+
+    const s1 = document.createElementNS(SVG_NS, 'stop');
+    s1.setAttribute('offset', '0%');
+    s1.setAttribute('class', 'apple-rim-stop-hi');
+    const s2 = document.createElementNS(SVG_NS, 'stop');
+    s2.setAttribute('offset', '50%');
+    s2.setAttribute('class', 'apple-rim-stop-mid');
+    const s3 = document.createElementNS(SVG_NS, 'stop');
+    s3.setAttribute('offset', '100%');
+    s3.setAttribute('class', 'apple-rim-stop-lo');
+    this.rimGrad.append(s1, s2, s3);
+    defs.appendChild(this.rimGrad);
+    this.svg.appendChild(defs);
+
+    this.hullFill = document.createElementNS(SVG_NS, 'path');
+    this.hullFill.setAttribute('class', 'apple-dock-hull-fill');
+    this.hullFill.setAttribute('filter', `url(#apple-dock-sh-${uid})`);
+
+    this.spotOrb = document.createElementNS(SVG_NS, 'circle');
+    this.spotOrb.setAttribute('class', 'apple-dock-spotlight');
+    this.spotOrb.setAttribute('cx', String(this.svgPad + this.dockW / 2));
+    this.spotOrb.setAttribute('r', '15.5');
+    this.spotOrb.style.opacity = '0';
+
+    this.hullRim = document.createElementNS(SVG_NS, 'path');
+    this.hullRim.setAttribute('class', 'apple-dock-hull-rim');
+    this.hullRim.setAttribute('stroke', `url(#apple-dock-rim-${uid})`);
+
+    this.svg.append(this.hullFill, this.spotOrb, this.hullRim);
+
+    this.listEl = document.createElement('div');
+    this.listEl.className = 'apple-dock-items';
+
+    this.tooltipEl = document.createElement('div');
+    this.tooltipEl.className = 'apple-dock-tooltip';
+    this.tooltipTextEl = document.createElement('span');
+    this.tooltipTextEl.className = 'apple-dock-tooltip-text';
+    this.tooltipEl.appendChild(this.tooltipTextEl);
+
+    this.el.append(this.svg, this.listEl, this.tooltipEl);
+    workspaceEl.appendChild(this.el);
+
+    // Measure bounding box ONLY on pointerenter & resize — zero layout queries during 1000Hz pointermove!
+    this.onPointerEnter = () => {
+      const r = this.el.getBoundingClientRect();
+      this.cachedRectLeft = r.left;
+      this.cachedRectTop = r.top;
+    };
+
+    this.onPointerMove = (e) => {
+      this.pointerX = e.clientX - this.cachedRectLeft;
+      this.pointerY = e.clientY - this.cachedRectTop;
+      this.updateHoveredItem();
+      this.ensureLoop();
+    };
+
+    this.onPointerLeave = () => {
+      this.pointerX = null;
+      this.pointerY = null;
+      this.setHoveredItem(null);
+      for (const it of this.items) it.pressed = false;
+      this.ensureLoop();
+    };
+
+    this.el.addEventListener('pointerenter', this.onPointerEnter, { passive: true });
+    this.el.addEventListener('pointermove', this.onPointerMove, { passive: true });
+    this.el.addEventListener('pointerleave', this.onPointerLeave, { passive: true });
+
+    this.resizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(() => {
+        this.measureStaticGeometry();
+        this.drawHull(true);
+      });
+    });
+    this.resizeObserver.observe(workspaceEl);
+    this.resizeObserver.observe(this.el);
+
+    this.observeNativeRibbon();
+    this.syncItems(true);
+  }
+
+  observeNativeRibbon() {
+    const nativeRibbon = document.querySelector('.workspace-ribbon.mod-primary');
+    if (!nativeRibbon) return;
+    this.ribbonObserver = new MutationObserver(() => this.scheduleSync());
+    this.ribbonObserver.observe(nativeRibbon, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style', 'class', 'aria-label']
+    });
+  }
+
+  scheduleSync() {
+    if (this.syncQueued) return;
+    this.syncQueued = true;
+    requestAnimationFrame(() => {
+      this.syncQueued = false;
+      this.syncItems(false);
+    });
+  }
+
+  syncSidebarToggleState() {
+    const toggleItem = this.items[0];
+    if (!toggleItem || toggleItem.kind !== 'sidebar-toggle') return;
+    const isExpanded = !this.plugin.leftDrawerClosed;
+    if (toggleItem.toggled === isExpanded) return;
+    toggleItem.toggled = isExpanded;
+    toggleItem.iconWrap.innerHTML = SIDEBAR_ICON_SVG(isExpanded);
+    toggleItem.btnEl.classList.toggle('is-toggled-on', isExpanded);
+    toggleItem.label = isExpanded ? '收起文件栏' : '展开文件栏';
+    if (this.hoveredItem === toggleItem && this.tipVisible) {
+      this.tooltipTextEl.textContent = toggleItem.label;
+    }
+  }
+
+  syncItems(force) {
+    if (!this.el?.isConnected) return;
+    const nativeRibbon = document.querySelector('.workspace-ribbon.mod-primary');
+    const isExpanded = !this.plugin.leftDrawerClosed;
+
+    const actionBtns = nativeRibbon
+      ? Array.from(nativeRibbon.querySelectorAll('.side-dock-actions .clickable-icon')).filter(
+          (b) => getComputedStyle(b).display !== 'none'
+        )
+      : [];
+    const settingBtns = nativeRibbon
+      ? Array.from(nativeRibbon.querySelectorAll('.side-dock-settings .clickable-icon')).filter(
+          (b) => getComputedStyle(b).display !== 'none'
+        )
+      : [];
+
+    const sig = [
+      ...actionBtns.map((b) => `A:${b.getAttribute('aria-label') || ''}`),
+      ...settingBtns.map((b) => `S:${b.getAttribute('aria-label') || ''}`)
+    ].join('|');
+
+    if (!force && sig === this.lastSig && this.items.length > 0) {
+      this.syncSidebarToggleState();
+      return;
+    }
+    this.lastSig = sig;
+
+    const descriptors = [
+      {
+        kind: 'sidebar-toggle',
+        label: isExpanded ? '收起文件栏' : '展开文件栏',
+        svgHtml: SIDEBAR_ICON_SVG(isExpanded),
+        toggled: isExpanded,
+        onClick: () => {
+          this.plugin.toggleLeftDrawer();
+        }
+      }
+    ];
+
+    if (actionBtns.length) {
+      descriptors.push({ kind: 'divider' });
+      for (const nb of actionBtns) {
+        const svg = nb.querySelector('svg');
+        descriptors.push({
+          kind: 'action',
+          label: nb.getAttribute('aria-label') || nb.getAttribute('title') || '功能操作',
+          svgHtml: svg ? svg.outerHTML : nb.innerHTML,
+          nativeBtn: nb
+        });
+      }
+    }
+
+    if (settingBtns.length) {
+      descriptors.push({ kind: 'divider' });
+      for (const nb of settingBtns) {
+        const svg = nb.querySelector('svg');
+        descriptors.push({
+          kind: 'setting',
+          label: nb.getAttribute('aria-label') || nb.getAttribute('title') || '设置',
+          svgHtml: svg ? svg.outerHTML : nb.innerHTML,
+          nativeBtn: nb
+        });
+      }
+    }
+
+    this.listEl.replaceChildren();
+    this.items = [];
+
+    for (const desc of descriptors) {
+      if (desc.kind === 'divider') {
+        const div = document.createElement('div');
+        div.className = 'apple-dock-divider';
+        this.listEl.appendChild(div);
+        continue;
+      }
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'apple-dock-btn';
+      if (desc.toggled) btn.classList.add('is-toggled-on');
+      btn.setAttribute('aria-label', desc.label);
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'apple-dock-icon';
+      iconWrap.innerHTML = desc.svgHtml;
+      btn.appendChild(iconWrap);
+
+      const item = {
+        kind: desc.kind,
+        label: desc.label,
+        toggled: Boolean(desc.toggled),
+        btnEl: btn,
+        iconWrap,
+        nativeBtn: desc.nativeBtn || null,
+        centerY: 0,
+        scale: 1,
+        vScale: 0,
+        tx: 0,
+        vTx: 0,
+        ty: 0,
+        vTy: 0,
+        pressed: false
+      };
+
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button === 0) {
+          item.pressed = true;
+          this.ensureLoop();
+        }
+      });
+
+      const release = () => {
+        if (item.pressed) {
+          item.pressed = false;
+          this.ensureLoop();
+        }
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (desc.onClick) desc.onClick(e);
+        else if (item.nativeBtn) dispatchAnchoredNativeClick(item.nativeBtn, btn, e, 'right');
+      });
+
+      btn.addEventListener('contextmenu', (e) => {
+        if (!item.nativeBtn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        item.nativeBtn.dispatchEvent(
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            button: 2
+          })
+        );
+      });
+
+      this.listEl.appendChild(btn);
+      this.items.push(item);
+    }
+
+    requestAnimationFrame(() => {
+      this.measureStaticGeometry();
+      this.drawHull(true);
+    });
+  }
+
+  /* Pure static offset measurement: unaffected by active `transform` and never called inside rAF loop */
+  measureStaticGeometry() {
+    if (!this.el?.isConnected) return;
+    const r = this.el.getBoundingClientRect();
+    if (r.height === 0) return;
+    this.cachedRectLeft = r.left;
+    this.cachedRectTop = r.top;
+    this.cachedHeight = Math.max(this.dockW, this.el.offsetHeight);
+    const padTop = this.listEl.offsetTop;
+    for (const it of this.items) {
+      it.centerY = padTop + it.btnEl.offsetTop + it.btnEl.offsetHeight / 2;
+    }
+  }
+
+  updateHoveredItem() {
+    if (this.pointerY === null || !this.items.length) {
+      this.setHoveredItem(null);
+      return;
+    }
+    let best = null;
+    let bestDist = 24;
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i];
+      const d = Math.abs(it.centerY - this.pointerY);
+      if (d < bestDist) {
+        bestDist = d;
+        best = it;
+      }
+    }
+    this.setHoveredItem(best);
+  }
+
+  setHoveredItem(item) {
+    if (this.hoveredItem === item) return;
+    this.hoveredItem = item;
+    clearTimeout(this.tipDelayTimer);
+    clearTimeout(this.tipHideTimer);
+
+    if (item) {
+      if (!this.hasSpotInit) {
+        this.spotY = item.centerY;
+        this.tipY = item.centerY;
+        this.hasSpotInit = true;
+      }
+      if (this.tipVisible) {
+        this.swapTooltipLabel(item.label);
+      } else {
+        this.tooltipTextEl.textContent = item.label;
+        this.tipY = item.centerY;
+        this.tooltipEl.style.transform = `translate3d(0, ${(this.tipY - 13).toFixed(2)}px, 0) scale(0.95)`;
+        this.tipDelayTimer = setTimeout(() => {
+          if (this.hoveredItem === item) {
+            this.tipVisible = true;
+            this.tooltipEl.classList.add('is-visible');
+            this.ensureLoop();
+          }
+        }, 125);
+      }
+    } else {
+      this.tipHideTimer = setTimeout(() => {
+        this.tipVisible = false;
+        this.hasSpotInit = false;
+        this.tooltipEl.classList.remove('is-visible');
+      }, 90);
+    }
+  }
+
+  swapTooltipLabel(nextText) {
+    if (this.tooltipTextEl.textContent === nextText) return;
+    this.tooltipTextEl.classList.add('is-blurring');
+    this.tooltipTextEl.textContent = nextText;
+    requestAnimationFrame(() => {
+      setTimeout(() => this.tooltipTextEl.classList.remove('is-blurring'), 90);
+    });
+  }
+
+  buildHullPath(w, h, bulgeAmp, bulgeY) {
+    const p = this.svgPad;
+    const r = w / 2;
+    const xL = p;
+    const xC = p + r;
+    const xR = p + w;
+    const yT = p;
+    const yArcT = p + r;
+    const yArcB = p + Math.max(r, h - r);
+    const yB = p + Math.max(w, h);
+
+    if (Math.abs(bulgeAmp) < 0.06 || yArcB <= yArcT + 2) {
+      return `M ${xC} ${yT} A ${r} ${r} 0 0 1 ${xR} ${yArcT} V ${yArcB} A ${r} ${r} 0 0 1 ${xC} ${yB} A ${r} ${r} 0 0 1 ${xL} ${yArcB} V ${yArcT} A ${r} ${r} 0 0 1 ${xC} ${yT} Z`;
+    }
+
+    const span = yArcB - yArcT;
+    const targetY = p + bulgeY;
+    const segs = [`M ${xC} ${yT}`, `A ${r} ${r} 0 0 1 ${xR} ${yArcT}`];
+    const steps = Math.max(10, Math.round(span / 4));
+
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const y = yArcT + span * t;
+      const s = Math.sin(Math.PI * t);
+      const dy = y - targetY;
+      const dx = bulgeAmp * s * s * Math.exp(-(dy * dy) / 1352);
+      segs.push(`L ${(xR + dx).toFixed(2)} ${y.toFixed(2)}`);
+    }
+
+    segs.push(
+      `A ${r} ${r} 0 0 1 ${xC} ${yB}`,
+      `A ${r} ${r} 0 0 1 ${xL} ${yArcB}`,
+      `V ${yArcT}`,
+      `A ${r} ${r} 0 0 1 ${xC} ${yT}`,
+      'Z'
+    );
+    return segs.join(' ');
+  }
+
+  drawHull(forceAttr = false) {
+    const h = this.cachedHeight;
+    const svgW = this.dockW + this.svgPad * 2 + this.svgExtraRight;
+    const svgH = h + this.svgPad * 2;
+
+    if (forceAttr || svgW !== this.lastSvgW || svgH !== this.lastSvgH) {
+      this.lastSvgW = svgW;
+      this.lastSvgH = svgH;
+      this.svg.setAttribute('width', String(svgW));
+      this.svg.setAttribute('height', String(svgH));
+      this.svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+    }
+
+    const d = this.buildHullPath(this.dockW, h, this.bulgeAmp, this.bulgeY);
+    if (d !== this.lastHullD) {
+      this.lastHullD = d;
+      this.hullFill.setAttribute('d', d);
+      this.hullRim.setAttribute('d', d);
+    }
+
+    if (this.pointerY !== null) {
+      this.rimGrad.setAttribute('x1', '44');
+      this.rimGrad.setAttribute('y1', String(Math.max(0, (this.pointerY - 40) | 0)));
+      this.rimGrad.setAttribute('y2', String(Math.min(svgH, (this.pointerY + 95) | 0)));
+    }
+
+    this.spotOrb.setAttribute('cy', (this.svgPad + this.spotY).toFixed(2));
+    this.spotOrb.style.opacity = clamp(this.spotOpacity, 0, 1).toFixed(3);
+  }
+
+  ensureLoop() {
+    if (this.rafId !== null) return;
+    this.lastTime = performance.now();
+    const step = (now) => {
+      const dt = Math.min(0.032, (now - this.lastTime) / 1000 || 0.016);
+      this.lastTime = now;
+      if (this.stepPhysics(dt)) {
+        this.rafId = requestAnimationFrame(step);
+      } else {
+        this.rafId = null;
+      }
+    };
+    this.rafId = requestAnimationFrame(step);
+  }
+
+  stepPhysics(dt) {
+    let activeMotion = false;
+    const kSpring = 430;
+    const cDamp = 30;
+
+    const targetBulge = this.pointerY !== null && !prefersReducedMotion ? 3.8 : 0;
+    this.bulgeVAmp += (360 * (targetBulge - this.bulgeAmp) - 28 * this.bulgeVAmp) * dt;
+    this.bulgeAmp += this.bulgeVAmp * dt;
+    if (Math.abs(targetBulge - this.bulgeAmp) > 0.02 || Math.abs(this.bulgeVAmp) > 0.08) {
+      activeMotion = true;
+    } else {
+      this.bulgeAmp = targetBulge;
+      this.bulgeVAmp = 0;
+    }
+
+    if (this.pointerY !== null) {
+      this.bulgeVY += (480 * (this.pointerY - this.bulgeY) - 34 * this.bulgeVY) * dt;
+      this.bulgeY += this.bulgeVY * dt;
+      if (Math.abs(this.pointerY - this.bulgeY) > 0.1) activeMotion = true;
+    }
+
+    const targetSpotOp = this.hoveredItem ? 1 : 0;
+    this.spotVOpacity += (380 * (targetSpotOp - this.spotOpacity) - 32 * this.spotVOpacity) * dt;
+    this.spotOpacity += this.spotVOpacity * dt;
+    if (Math.abs(targetSpotOp - this.spotOpacity) > 0.008) activeMotion = true;
+    else {
+      this.spotOpacity = targetSpotOp;
+      this.spotVOpacity = 0;
+    }
+
+    if (this.hoveredItem) {
+      this.spotVY += (480 * (this.hoveredItem.centerY - this.spotY) - 34 * this.spotVY) * dt;
+      this.spotY += this.spotVY * dt;
+      if (Math.abs(this.hoveredItem.centerY - this.spotY) > 0.08) activeMotion = true;
+
+      this.tipVY += (480 * (this.hoveredItem.centerY - this.tipY) - 34 * this.tipVY) * dt;
+      this.tipY += this.tipVY * dt;
+      if (Math.abs(this.hoveredItem.centerY - this.tipY) > 0.08) activeMotion = true;
+    }
+
+    if (this.tipVisible) {
+      this.tooltipEl.style.transform = `translate3d(0, ${(this.tipY - 13).toFixed(2)}px, 0) scale(1)`;
+    }
+
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i];
+      let targetScale = 1;
+      let targetTx = 0;
+      let targetTy = 0;
+
+      if (it.pressed) {
+        targetScale = 0.88;
+      } else if (this.pointerY !== null && !prefersReducedMotion) {
+        const dy = this.pointerY - it.centerY;
+        const prox = Math.exp(-(dy * dy) / 1250);
+        targetScale = 1 + 0.19 * prox;
+        if (this.hoveredItem === it && this.pointerX !== null) {
+          targetTx = clamp((this.pointerX - 21) * 0.16, -2.4, 2.8);
+          targetTy = clamp(dy * 0.14, -2.4, 2.4);
+        }
+      }
+
+      it.vScale += (kSpring * (targetScale - it.scale) - cDamp * it.vScale) * dt;
+      it.scale += it.vScale * dt;
+      it.vTx += (kSpring * (targetTx - it.tx) - cDamp * it.vTx) * dt;
+      it.tx += it.vTx * dt;
+      it.vTy += (kSpring * (targetTy - it.ty) - cDamp * it.vTy) * dt;
+      it.ty += it.vTy * dt;
+
+      const movingItem =
+        Math.abs(targetScale - it.scale) > 0.002 ||
+        Math.abs(it.vScale) > 0.01 ||
+        Math.abs(targetTx - it.tx) > 0.04 ||
+        Math.abs(targetTy - it.ty) > 0.04;
+
+      if (movingItem) {
+        activeMotion = true;
+        it.btnEl.style.transform = `translate3d(${it.tx.toFixed(2)}px, ${it.ty.toFixed(2)}px, 0) scale(${it.scale.toFixed(3)})`;
+      } else if (it.scale !== targetScale || it.tx !== targetTx || it.ty !== targetTy) {
+        it.scale = targetScale;
+        it.vScale = 0;
+        it.tx = targetTx;
+        it.vTx = 0;
+        it.ty = targetTy;
+        it.vTy = 0;
+        it.btnEl.style.transform =
+          targetScale === 1 && targetTx === 0 && targetTy === 0
+            ? ''
+            : `translate3d(${targetTx}px, ${targetTy}px, 0) scale(${targetScale})`;
+      }
+    }
+
+    this.drawHull(false);
+    return activeMotion;
+  }
+
+  destroy() {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    clearTimeout(this.tipDelayTimer);
+    clearTimeout(this.tipHideTimer);
+    this.ribbonObserver?.disconnect();
+    this.resizeObserver?.disconnect();
+    this.el?.removeEventListener('pointerenter', this.onPointerEnter);
+    this.el?.removeEventListener('pointermove', this.onPointerMove);
+    this.el?.removeEventListener('pointerleave', this.onPointerLeave);
+    this.el?.remove();
+    document.body.classList.remove('has-apple-fluid-dock');
+  }
+}
+
+/* ==========================================================================
+   Engine 1B: SidebarCapsuleBar (Shared Zero-Reflow Horizontal Capsule Dock)
+   Drives BOTH Left File Explorer header and Right Outline/Backlinks header!
+   ========================================================================== */
+class SidebarCapsuleBar {
+  constructor(app, splitSelector, bodyFlagClass, toolbarLabel) {
+    this.app = app;
+    this.splitSelector = splitSelector;
+    this.bodyFlagClass = bodyFlagClass;
+    this.toolbarLabel = toolbarLabel || '侧栏工具胶囊';
+    this.barH = 36;
+    this.svgPad = 16;
+    this.svgExtraBottom = 8;
+
+    this.cachedWidth = 220;
+    this.cachedRectLeft = 72;
+    this.cachedRectTop = 50;
+    this.lastSvgW = 0;
+    this.lastSvgH = 0;
+    this.lastHullD = '';
+
+    this.pointerX = null;
+    this.pointerY = null;
+    this.bulgeAmp = 0;
+    this.bulgeVAmp = 0;
+    this.bulgeX = 80;
+    this.bulgeVX = 0;
+
+    this.spotX = 24;
+    this.spotVX = 0;
+    this.spotOp = 0;
+    this.spotVOp = 0;
+    this.hasSpotInit = false;
+
+    this.tipX = 24;
+    this.tipVX = 0;
+    this.tipVisible = false;
+    this.tipDelayTimer = null;
+    this.tipHideTimer = null;
+    this.hoveredItem = null;
+
+    this.items = [];
+    this.rafId = null;
+    this.lastTime = 0;
+    this.syncQueued = false;
+    this.lastSig = '';
+
+    this.mount();
+  }
+
+  mount() {
+    const splitEl = document.querySelector(this.splitSelector);
+    if (!splitEl) return;
+    this.hostSplit = splitEl;
+
+    splitEl.querySelectorAll('.apple-exp-capsule-wrap').forEach((n) => n.remove());
+    document.body.classList.add(this.bodyFlagClass);
+
+    this.wrapEl = document.createElement('div');
+    this.wrapEl.className = 'apple-exp-capsule-wrap';
+
+    this.el = document.createElement('div');
+    this.el.className = 'apple-exp-capsule';
+    this.el.setAttribute('role', 'toolbar');
+    this.el.setAttribute('aria-label', this.toolbarLabel);
+
+    const uid = Math.random().toString(36).slice(2, 8);
+    this.svg = document.createElementNS(SVG_NS, 'svg');
+    this.svg.setAttribute('class', 'apple-exp-svg');
+    this.svg.setAttribute('aria-hidden', 'true');
+
+    const defs = document.createElementNS(SVG_NS, 'defs');
+    const sh = document.createElementNS(SVG_NS, 'filter');
+    sh.setAttribute('id', `apple-exp-sh-${uid}`);
+    sh.setAttribute('x', '-10%');
+    sh.setAttribute('y', '-28%');
+    sh.setAttribute('width', '120%');
+    sh.setAttribute('height', '170%');
+    const feDrop = document.createElementNS(SVG_NS, 'feDropShadow');
+    feDrop.setAttribute('dx', '0');
+    feDrop.setAttribute('dy', '4');
+    feDrop.setAttribute('stdDeviation', '6');
+    feDrop.setAttribute('flood-color', '#000000');
+    feDrop.setAttribute('flood-opacity', '0.055');
+    feDrop.setAttribute('class', 'apple-dock-fe-shadow');
+    sh.appendChild(feDrop);
+    defs.appendChild(sh);
+
+    this.rimGrad = document.createElementNS(SVG_NS, 'linearGradient');
+    this.rimGrad.setAttribute('id', `apple-exp-rim-${uid}`);
+    this.rimGrad.setAttribute('gradientUnits', 'userSpaceOnUse');
+    this.rimGrad.setAttribute('x1', '0');
+    this.rimGrad.setAttribute('y1', '0');
+    this.rimGrad.setAttribute('x2', '180');
+    this.rimGrad.setAttribute('y2', '42');
+
+    const s1 = document.createElementNS(SVG_NS, 'stop');
+    s1.setAttribute('offset', '0%');
+    s1.setAttribute('class', 'apple-rim-stop-hi');
+    const s2 = document.createElementNS(SVG_NS, 'stop');
+    s2.setAttribute('offset', '55%');
+    s2.setAttribute('class', 'apple-rim-stop-mid');
+    const s3 = document.createElementNS(SVG_NS, 'stop');
+    s3.setAttribute('offset', '100%');
+    s3.setAttribute('class', 'apple-rim-stop-lo');
+    this.rimGrad.append(s1, s2, s3);
+    defs.appendChild(this.rimGrad);
+    this.svg.appendChild(defs);
+
+    this.hullFill = document.createElementNS(SVG_NS, 'path');
+    this.hullFill.setAttribute('class', 'apple-dock-hull-fill');
+    this.hullFill.setAttribute('filter', `url(#apple-exp-sh-${uid})`);
+
+    this.spotOrb = document.createElementNS(SVG_NS, 'circle');
+    this.spotOrb.setAttribute('class', 'apple-dock-spotlight');
+    this.spotOrb.setAttribute('cy', String(this.svgPad + this.barH / 2));
+    this.spotOrb.setAttribute('r', '13.5');
+    this.spotOrb.style.opacity = '0';
+
+    this.hullRim = document.createElementNS(SVG_NS, 'path');
+    this.hullRim.setAttribute('class', 'apple-dock-hull-rim');
+    this.hullRim.setAttribute('stroke', `url(#apple-exp-rim-${uid})`);
+
+    this.svg.append(this.hullFill, this.spotOrb, this.hullRim);
+
+    this.listEl = document.createElement('div');
+    this.listEl.className = 'apple-exp-items';
+
+    this.tooltipEl = document.createElement('div');
+    this.tooltipEl.className = 'apple-exp-tooltip';
+    this.tooltipTextEl = document.createElement('span');
+    this.tooltipTextEl.className = 'apple-dock-tooltip-text';
+    this.tooltipEl.appendChild(this.tooltipTextEl);
+
+    this.el.append(this.svg, this.listEl, this.tooltipEl);
+    this.wrapEl.appendChild(this.el);
+    const tabsContainer = splitEl.querySelector(':scope > .workspace-tabs') || splitEl;
+    tabsContainer.prepend(this.wrapEl);
+
+    this.onPointerEnter = () => {
+      const r = this.el.getBoundingClientRect();
+      this.cachedRectLeft = r.left;
+      this.cachedRectTop = r.top;
+    };
+
+    this.onPointerMove = (e) => {
+      this.pointerX = e.clientX - this.cachedRectLeft;
+      this.pointerY = e.clientY - this.cachedRectTop;
+      this.updateHoveredItem();
+      this.ensureLoop();
+    };
+
+    this.onPointerLeave = () => {
+      this.pointerX = null;
+      this.pointerY = null;
+      this.setHoveredItem(null);
+      for (const it of this.items) it.pressed = false;
+      this.ensureLoop();
+    };
+
+    this.el.addEventListener('pointerenter', this.onPointerEnter, { passive: true });
+    this.el.addEventListener('pointermove', this.onPointerMove, { passive: true });
+    this.el.addEventListener('pointerleave', this.onPointerLeave, { passive: true });
+
+    // Narrow observation scope to tab header container & nav-headers only (ignores content scrolling!)
+    this.observer = new MutationObserver(() => this.scheduleSync());
+    const tabHdr = splitEl.querySelector(':scope > .workspace-tabs > .workspace-tab-header-container');
+    if (tabHdr) {
+      this.observer.observe(tabHdr, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'style']
+      });
+    }
+
+    this.resizeObserver = new ResizeObserver(() => {
+      requestAnimationFrame(() => {
+        this.measureStaticGeometry();
+        this.drawHull(true);
+      });
+    });
+    this.resizeObserver.observe(this.el);
+
+    this.syncItems(true);
+  }
+
+  scheduleSync() {
+    if (this.syncQueued) return;
+    this.syncQueued = true;
+    requestAnimationFrame(() => {
+      this.syncQueued = false;
+      this.syncItems(false);
+    });
+  }
+
+  syncItems(force) {
+    if (!this.hostSplit?.isConnected) return;
+
+    const tabHeaders = Array.from(
+      this.hostSplit.querySelectorAll(
+        ':scope > .workspace-tabs > .workspace-tab-header-container .workspace-tab-header'
+      )
+    ).filter((t) => getComputedStyle(t).display !== 'none');
+
+    const leaves = Array.from(
+      this.hostSplit.querySelectorAll(':scope > .workspace-tabs .workspace-leaf')
+    );
+    const visLeaf = leaves.find((l) => getComputedStyle(l).display !== 'none') || leaves[0];
+    const navBtnBox = visLeaf?.querySelector('.nav-header .nav-buttons-container');
+
+    if (navBtnBox && this.observedNavBox !== navBtnBox) {
+      this.observedNavBox = navBtnBox;
+      this.observer?.observe(navBtnBox, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'style']
+      });
+    }
+
+    const actionBtns = navBtnBox
+      ? Array.from(navBtnBox.querySelectorAll('.clickable-icon')).filter(
+          (b) => getComputedStyle(b).display !== 'none'
+        )
+      : [];
+
+    const sigParts = [];
+    for (const th of tabHeaders) {
+      sigParts.push(
+        `T:${th.getAttribute('aria-label') || ''}:${th.classList.contains('is-active') ? 1 : 0}`
+      );
+    }
+    for (const ab of actionBtns) {
+      sigParts.push(
+        `A:${ab.getAttribute('aria-label') || ''}:${ab.classList.contains('is-active') ? 1 : 0}`
+      );
+    }
+    const sig = sigParts.join('|');
+    if (!force && sig === this.lastSig) return;
+    this.lastSig = sig;
+
+    const descriptors = [];
+    for (let ti = 0; ti < tabHeaders.length; ti++) {
+      const th = tabHeaders[ti];
+      const svg = th.querySelector('svg');
+      descriptors.push({
+        kind: 'pane-tab',
+        tabIndex: ti,
+        label: th.getAttribute('aria-label') || th.textContent.trim() || '面板',
+        svgHtml: svg ? svg.outerHTML : th.innerHTML,
+        isPaneActive: th.classList.contains('is-active'),
+        toggled: false,
+        nativeEl: th
+      });
+    }
+
+    if (tabHeaders.length && actionBtns.length) {
+      descriptors.push({ kind: 'divider' });
+    }
+
+    for (const ab of actionBtns) {
+      const svg = ab.querySelector('svg');
+      descriptors.push({
+        kind: 'nav-action',
+        tabIndex: -1,
+        label: ab.getAttribute('aria-label') || ab.getAttribute('title') || '操作',
+        svgHtml: svg ? svg.outerHTML : ab.innerHTML,
+        isPaneActive: false,
+        toggled: ab.classList.contains('is-active'),
+        nativeEl: ab
+      });
+    }
+
+    this.listEl.replaceChildren();
+    this.items = [];
+
+    for (const desc of descriptors) {
+      if (desc.kind === 'divider') {
+        const div = document.createElement('div');
+        div.className = 'apple-exp-divider';
+        this.listEl.appendChild(div);
+        continue;
+      }
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'apple-exp-btn';
+      if (desc.isPaneActive) btn.classList.add('is-pane-active');
+      if (desc.toggled) btn.classList.add('is-toggled-on');
+      btn.setAttribute('aria-label', desc.label);
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'apple-exp-icon';
+      iconWrap.innerHTML = desc.svgHtml;
+      btn.appendChild(iconWrap);
+
+      const item = {
+        kind: desc.kind,
+        tabIndex: desc.tabIndex,
+        label: desc.label,
+        btnEl: btn,
+        nativeEl: desc.nativeEl,
+        centerX: 0,
+        scale: 1,
+        vScale: 0,
+        tx: 0,
+        vTx: 0,
+        ty: 0,
+        vTy: 0,
+        pressed: false
+      };
+
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button === 0) {
+          item.pressed = true;
+          this.ensureLoop();
+        }
+      });
+
+      const release = () => {
+        if (item.pressed) {
+          item.pressed = false;
+          this.ensureLoop();
+        }
+      };
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!item.nativeEl) return;
+
+        if (item.kind === 'pane-tab' && item.tabIndex >= 0) {
+          const isRight = this.splitSelector.includes('right');
+          const splitModel = isRight
+            ? this.app.workspace.rightSplit
+            : this.app.workspace.leftSplit;
+          const tabsModel =
+            splitModel?.children?.find((c) => c.type === 'tabs') || splitModel?.children?.[0];
+          if (tabsModel && typeof tabsModel.selectTabIndex === 'function') {
+            tabsModel.selectTabIndex(item.tabIndex);
+          } else {
+            item.nativeEl.dispatchEvent(
+              new MouseEvent('mousedown', { bubbles: true, cancelable: true, view: window })
+            );
+            item.nativeEl.click();
+          }
+          requestAnimationFrame(() => this.syncItems(true));
+          setTimeout(() => this.syncItems(true), 60);
+          return;
+        }
+
+        const align = this.splitSelector.includes('right') ? 'bottom-end' : 'bottom-start';
+        dispatchAnchoredNativeClick(item.nativeEl, btn, e, align);
+        setTimeout(() => this.syncItems(true), 50);
+      });
+
+      btn.addEventListener('contextmenu', (e) => {
+        if (!item.nativeEl) return;
+        e.preventDefault();
+        e.stopPropagation();
+        item.nativeEl.dispatchEvent(
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            view: window,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            button: 2
+          })
+        );
+      });
+
+      this.listEl.appendChild(btn);
+      this.items.push(item);
+    }
+
+    requestAnimationFrame(() => {
+      this.measureStaticGeometry();
+      this.drawHull(true);
+    });
+  }
+
+  measureStaticGeometry() {
+    if (!this.el?.isConnected) return;
+    const r = this.el.getBoundingClientRect();
+    if (r.width === 0) return;
+    this.cachedRectLeft = r.left;
+    this.cachedRectTop = r.top;
+    this.cachedWidth = Math.max(this.barH, this.el.offsetWidth);
+    const padLeft = this.listEl.offsetLeft;
+    for (const it of this.items) {
+      it.centerX = padLeft + it.btnEl.offsetLeft + it.btnEl.offsetWidth / 2;
+    }
+  }
+
+  updateHoveredItem() {
+    if (this.pointerX === null || !this.items.length) {
+      this.setHoveredItem(null);
+      return;
+    }
+    let best = null;
+    let bestDist = 20;
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i];
+      const d = Math.abs(it.centerX - this.pointerX);
+      if (d < bestDist) {
+        bestDist = d;
+        best = it;
+      }
+    }
+    this.setHoveredItem(best);
+  }
+
+  setHoveredItem(item) {
+    if (this.hoveredItem === item) return;
+    this.hoveredItem = item;
+    clearTimeout(this.tipDelayTimer);
+    clearTimeout(this.tipHideTimer);
+
+    if (item) {
+      if (!this.hasSpotInit) {
+        this.spotX = item.centerX;
+        this.tipX = item.centerX;
+        this.hasSpotInit = true;
+      }
+      if (this.tipVisible) {
+        this.swapTooltipLabel(item.label);
+      } else {
+        this.tooltipTextEl.textContent = item.label;
+        this.cachedTipHalfW = (this.tooltipEl.offsetWidth || 68) / 2;
+        this.tipX = item.centerX;
+        const safeX = this.clampTipCenterX(this.tipX);
+        this.tooltipEl.style.transform = `translate3d(${safeX.toFixed(2)}px, 0, 0) translateX(-50%) scale(0.95)`;
+        this.tipDelayTimer = setTimeout(() => {
+          if (this.hoveredItem === item) {
+            this.tipVisible = true;
+            this.tooltipEl.classList.add('is-visible');
+            this.ensureLoop();
+          }
+        }, 125);
+      }
+    } else {
+      this.tipHideTimer = setTimeout(() => {
+        this.tipVisible = false;
+        this.hasSpotInit = false;
+        this.tooltipEl.classList.remove('is-visible');
+      }, 90);
+    }
+  }
+
+  clampTipCenterX(rawX) {
+    const halfW = this.cachedTipHalfW || 34;
+    const minX = Math.max(-10, 10 - this.cachedRectLeft + halfW);
+    const maxX = Math.min(
+      this.cachedWidth + 14,
+      window.innerWidth - 10 - this.cachedRectLeft - halfW
+    );
+    return maxX >= minX ? clamp(rawX, minX, maxX) : rawX;
+  }
+
+  swapTooltipLabel(nextText) {
+    if (this.tooltipTextEl.textContent === nextText) return;
+    this.tooltipTextEl.classList.add('is-blurring');
+    this.tooltipTextEl.textContent = nextText;
+    this.cachedTipHalfW = (this.tooltipEl.offsetWidth || 68) / 2;
+    requestAnimationFrame(() => {
+      setTimeout(() => this.tooltipTextEl.classList.remove('is-blurring'), 90);
+    });
+  }
+
+  buildHullPath(w, h, bulgeAmp, bulgeX) {
+    const p = this.svgPad;
+    const r = h / 2;
+    const yT = p;
+    const yC = p + r;
+    const yB = p + h;
+    const xL = p;
+    const xArcL = p + r;
+    const xArcR = p + Math.max(r, w - r);
+    const xR = p + Math.max(h, w);
+
+    if (Math.abs(bulgeAmp) < 0.06 || xArcR <= xArcL + 2) {
+      return `M ${xArcL} ${yT} H ${xArcR} A ${r} ${r} 0 0 1 ${xR} ${yC} A ${r} ${r} 0 0 1 ${xArcR} ${yB} H ${xArcL} A ${r} ${r} 0 0 1 ${xL} ${yC} A ${r} ${r} 0 0 1 ${xArcL} ${yT} Z`;
+    }
+
+    const span = xArcR - xArcL;
+    const targetX = p + bulgeX;
+    const segs = [
+      `M ${xArcL} ${yT}`,
+      `H ${xArcR}`,
+      `A ${r} ${r} 0 0 1 ${xR} ${yC}`,
+      `A ${r} ${r} 0 0 1 ${xArcR} ${yB}`
+    ];
+
+    const steps = Math.max(10, Math.round(span / 4));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const x = xArcR - span * t;
+      const s = Math.sin(Math.PI * t);
+      const dx = x - targetX;
+      const dy = bulgeAmp * s * s * Math.exp(-(dx * dx) / 1152);
+      segs.push(`L ${x.toFixed(2)} ${(yB + dy).toFixed(2)}`);
+    }
+
+    segs.push(`A ${r} ${r} 0 0 1 ${xL} ${yC}`, `A ${r} ${r} 0 0 1 ${xArcL} ${yT}`, 'Z');
+    return segs.join(' ');
+  }
+
+  drawHull(forceAttr = false) {
+    const w = this.cachedWidth;
+    const h = this.barH;
+    const svgW = w + this.svgPad * 2;
+    const svgH = h + this.svgPad * 2 + this.svgExtraBottom;
+
+    if (forceAttr || svgW !== this.lastSvgW || svgH !== this.lastSvgH) {
+      this.lastSvgW = svgW;
+      this.lastSvgH = svgH;
+      this.svg.setAttribute('width', String(svgW));
+      this.svg.setAttribute('height', String(svgH));
+      this.svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+    }
+
+    const d = this.buildHullPath(w, h, this.bulgeAmp, this.bulgeX);
+    if (d !== this.lastHullD) {
+      this.lastHullD = d;
+      this.hullFill.setAttribute('d', d);
+      this.hullRim.setAttribute('d', d);
+    }
+
+    if (this.pointerX !== null) {
+      this.rimGrad.setAttribute('x1', String(Math.max(0, (this.pointerX - 35) | 0)));
+      this.rimGrad.setAttribute('x2', String(Math.min(svgW, (this.pointerX + 85) | 0)));
+    }
+
+    this.spotOrb.setAttribute('cx', (this.svgPad + this.spotX).toFixed(2));
+    this.spotOrb.style.opacity = clamp(this.spotOp, 0, 1).toFixed(3);
+  }
+
+  ensureLoop() {
+    if (this.rafId !== null) return;
+    this.lastTime = performance.now();
+    const step = (now) => {
+      const dt = Math.min(0.032, (now - this.lastTime) / 1000 || 0.016);
+      this.lastTime = now;
+      if (this.stepPhysics(dt)) {
+        this.rafId = requestAnimationFrame(step);
+      } else {
+        this.rafId = null;
+      }
+    };
+    this.rafId = requestAnimationFrame(step);
+  }
+
+  stepPhysics(dt) {
+    let moving = false;
+    const k = 430;
+    const c = 30;
+
+    const targetBulge = this.pointerX !== null && !prefersReducedMotion ? 3.0 : 0;
+    this.bulgeVAmp += (360 * (targetBulge - this.bulgeAmp) - 28 * this.bulgeVAmp) * dt;
+    this.bulgeAmp += this.bulgeVAmp * dt;
+    if (Math.abs(targetBulge - this.bulgeAmp) > 0.02 || Math.abs(this.bulgeVAmp) > 0.08) {
+      moving = true;
+    } else {
+      this.bulgeAmp = targetBulge;
+      this.bulgeVAmp = 0;
+    }
+
+    if (this.pointerX !== null) {
+      this.bulgeVX += (480 * (this.pointerX - this.bulgeX) - 34 * this.bulgeVX) * dt;
+      this.bulgeX += this.bulgeVX * dt;
+      if (Math.abs(this.pointerX - this.bulgeX) > 0.1) moving = true;
+    }
+
+    const showSpot = this.hoveredItem && !this.hoveredItem.btnEl.classList.contains('is-pane-active');
+    const targetOp = showSpot ? 1 : 0;
+    this.spotVOp += (380 * (targetOp - this.spotOp) - 32 * this.spotVOp) * dt;
+    this.spotOp += this.spotVOp * dt;
+    if (Math.abs(targetOp - this.spotOp) > 0.008) moving = true;
+    else {
+      this.spotOp = targetOp;
+      this.spotVOp = 0;
+    }
+
+    if (this.hoveredItem) {
+      this.spotVX += (480 * (this.hoveredItem.centerX - this.spotX) - 34 * this.spotVX) * dt;
+      this.spotX += this.spotVX * dt;
+      if (Math.abs(this.hoveredItem.centerX - this.spotX) > 0.08) moving = true;
+
+      this.tipVX += (480 * (this.hoveredItem.centerX - this.tipX) - 34 * this.tipVX) * dt;
+      this.tipX += this.tipVX * dt;
+      if (Math.abs(this.hoveredItem.centerX - this.tipX) > 0.08) moving = true;
+    }
+
+    if (this.tipVisible) {
+      const safeX = this.clampTipCenterX(this.tipX);
+      this.tooltipEl.style.transform = `translate3d(${safeX.toFixed(2)}px, 0, 0) translateX(-50%) scale(1)`;
+    }
+
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i];
+      let targetScale = 1;
+      let targetTx = 0;
+      let targetTy = 0;
+
+      if (it.pressed) {
+        targetScale = 0.88;
+      } else if (this.pointerX !== null && !prefersReducedMotion) {
+        const dx = this.pointerX - it.centerX;
+        const prox = Math.exp(-(dx * dx) / 968);
+        targetScale = 1 + 0.16 * prox;
+        if (this.hoveredItem === it && this.pointerY !== null) {
+          targetTx = clamp(dx * 0.12, -2, 2);
+          targetTy = clamp((this.pointerY - 18) * 0.14, -2, 2.2);
+        }
+      }
+
+      it.vScale += (k * (targetScale - it.scale) - c * it.vScale) * dt;
+      it.scale += it.vScale * dt;
+      it.vTx += (k * (targetTx - it.tx) - c * it.vTx) * dt;
+      it.tx += it.vTx * dt;
+      it.vTy += (k * (targetTy - it.ty) - c * it.vTy) * dt;
+      it.ty += it.vTy * dt;
+
+      const movingItem =
+        Math.abs(targetScale - it.scale) > 0.002 ||
+        Math.abs(it.vScale) > 0.01 ||
+        Math.abs(targetTx - it.tx) > 0.04 ||
+        Math.abs(targetTy - it.ty) > 0.04;
+
+      if (movingItem) {
+        moving = true;
+        it.btnEl.style.transform = `translate3d(${it.tx.toFixed(2)}px, ${it.ty.toFixed(2)}px, 0) scale(${it.scale.toFixed(3)})`;
+      } else if (it.scale !== targetScale || it.tx !== targetTx || it.ty !== targetTy) {
+        it.scale = targetScale;
+        it.vScale = 0;
+        it.tx = targetTx;
+        it.vTx = 0;
+        it.ty = targetTy;
+        it.vTy = 0;
+        it.btnEl.style.transform =
+          targetScale === 1 && targetTx === 0 && targetTy === 0
+            ? ''
+            : `translate3d(${targetTx}px, ${targetTy}px, 0) scale(${targetScale})`;
+      }
+    }
+
+    this.drawHull(false);
+    return moving;
+  }
+
+  destroy() {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    clearTimeout(this.tipDelayTimer);
+    clearTimeout(this.tipHideTimer);
+    this.observer?.disconnect();
+    this.resizeObserver?.disconnect();
+    this.el?.removeEventListener('pointerenter', this.onPointerEnter);
+    this.el?.removeEventListener('pointermove', this.onPointerMove);
+    this.el?.removeEventListener('pointerleave', this.onPointerLeave);
+    this.wrapEl?.remove();
+    document.body.classList.remove(this.bodyFlagClass);
+  }
+}
+
+/* ==========================================================================
+   Engine 2: CenteredClipTabBar (DOM Diffing + Compositor Clip-Path Edition)
+   ========================================================================== */
+const CHAT_SPARK_SVG = `
+<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2.5 4.2A1.7 1.7 0 0 1 4.2 2.5h7.6a1.7 1.7 0 0 1 1.7 1.7v5.1a1.7 1.7 0 0 1-1.7 1.7H6.6l-2.9 2.3v-2.3H4.2a1.7 1.7 0 0 1-1.7-1.7V4.2Z" />
+</svg>`;
+
+const CLOSE_X_SVG = `
+<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round">
+  <line x1="3.2" y1="3.2" x2="8.8" y2="8.8" />
+  <line x1="8.8" y1="3.2" x2="3.2" y2="8.8" />
+</svg>`;
+
+const PLUS_SVG = `
+<svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+  <line x1="7" y1="2.8" x2="7" y2="11.2" />
+  <line x1="2.8" y1="7" x2="11.2" y2="7" />
+</svg>`;
+
+const TAB_LIST_SVG = `
+<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <polyline points="4 6 8 10 12 6" />
+</svg>`;
+
+const RIGHT_SIDEBAR_SVG = `
+<svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="2.25" y="3" width="13.5" height="12" rx="2.6" />
+  <line x1="10.65" y1="3.4" x2="10.65" y2="14.6" />
+</svg>`;
+
+const BOOK_READ_SVG = `
+<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M2.2 3.4h4.4a1.8 1.8 0 0 1 1.4.65 1.8 1.8 0 0 1 1.4-.65h4.4v9.1H9.4a1.8 1.8 0 0 0-1.4.65 1.8 1.8 0 0 0-1.4-.65H2.2V3.4Z" />
+  <line x1="8" y1="4.1" x2="8" y2="13.1" />
+</svg>`;
+
+const PENCIL_EDIT_SVG = `
+<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M11.1 2.4a1.5 1.5 0 0 1 2.1 2.1L5.6 12.1l-3 .8.8-3 7.7-7.5Z" />
+</svg>`;
+
+const MORE_DOTS_SVG = `
+<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+  <circle cx="3.5" cy="8" r="1.25" />
+  <circle cx="8" cy="8" r="1.25" />
+  <circle cx="12.5" cy="8" r="1.25" />
+</svg>`;
+
+class CenteredClipTabBar {
+  constructor(app, plugin) {
+    this.app = app;
+    this.plugin = plugin;
+    this.activeIdx = 0;
+    this.hoveredTabIdx = -1;
+    this.hasInitGeometry = false;
+    this.pointerTriggered = false;
+    this.syncQueued = false;
+    this.lastTabsSignature = '';
+    this.lastCapW = 0;
+    this.lastCapH = 0;
+    this.tabEntries = [];
+    this.observedTabInner = null;
+
+    this.mount();
+  }
+
+  mount() {
+    const workspaceEl = this.app.workspace.containerEl;
+    if (!workspaceEl) return;
+
+    workspaceEl.querySelectorAll('.apple-top-chrome').forEach((n) => n.remove());
+
+    this.el = document.createElement('div');
+    this.el.className = 'apple-top-chrome';
+
+    this.anchorEl = document.createElement('div');
+    this.anchorEl.className = 'apple-tabs-center-anchor';
+
+    this.capsuleEl = document.createElement('div');
+    this.capsuleEl.className = 'apple-tabs-capsule';
+
+    this.hullSvg = document.createElementNS(SVG_NS, 'svg');
+    this.hullSvg.setAttribute('class', 'apple-tabs-hull-svg');
+    this.hullSvg.setAttribute('aria-hidden', 'true');
+
+    const uid = Math.random().toString(36).slice(2, 8);
+    const defs = document.createElementNS(SVG_NS, 'defs');
+    this.hullGrad = document.createElementNS(SVG_NS, 'linearGradient');
+    this.hullGrad.setAttribute('id', `apple-tabs-rim-${uid}`);
+    this.hullGrad.setAttribute('x1', '0%');
+    this.hullGrad.setAttribute('y1', '0%');
+    this.hullGrad.setAttribute('x2', '0%');
+    this.hullGrad.setAttribute('y2', '100%');
+    const g1 = document.createElementNS(SVG_NS, 'stop');
+    g1.setAttribute('offset', '0%');
+    g1.setAttribute('class', 'apple-rim-stop-hi');
+    const g2 = document.createElementNS(SVG_NS, 'stop');
+    g2.setAttribute('offset', '100%');
+    g2.setAttribute('class', 'apple-rim-stop-mid');
+    this.hullGrad.append(g1, g2);
+    defs.appendChild(this.hullGrad);
+    this.hullSvg.appendChild(defs);
+
+    this.hullRect = document.createElementNS(SVG_NS, 'rect');
+    this.hullRect.setAttribute('class', 'apple-tabs-hull-rect');
+    this.hullRect.setAttribute('stroke', `url(#apple-tabs-rim-${uid})`);
+    this.hullSvg.appendChild(this.hullRect);
+
+    this.ghostPillEl = document.createElement('div');
+    this.ghostPillEl.className = 'apple-tabs-ghost-pill';
+    this.ghostPillEl.setAttribute('aria-hidden', 'true');
+
+    this.activePillEl = document.createElement('div');
+    this.activePillEl.className = 'apple-tabs-active-pill';
+    this.activePillEl.setAttribute('aria-hidden', 'true');
+
+    this.baseTrackEl = document.createElement('div');
+    this.baseTrackEl.className = 'apple-tabs-track is-base-layer';
+    this.baseTrackEl.setAttribute('role', 'tablist');
+
+    this.clippedTrackEl = document.createElement('div');
+    this.clippedTrackEl.className = 'apple-tabs-track is-clipped-layer';
+    this.clippedTrackEl.setAttribute('aria-hidden', 'true');
+
+    this.capsuleEl.append(
+      this.hullSvg,
+      this.ghostPillEl,
+      this.activePillEl,
+      this.baseTrackEl,
+      this.clippedTrackEl
+    );
+
+    this.newTabBtn = document.createElement('button');
+    this.newTabBtn.type = 'button';
+    this.newTabBtn.className = 'apple-tabs-new-btn';
+    this.newTabBtn.setAttribute('aria-label', '新建标签页');
+    this.newTabBtn.title = '新建标签页';
+    this.newTabBtn.innerHTML = PLUS_SVG;
+    this.newTabBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.newTabBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.pointerTriggered = true;
+      if (this.app.commands?.executeCommandById) {
+        const ok = this.app.commands.executeCommandById('workspace:new-tab');
+        if (!ok) {
+          const leaf = this.app.workspace.getLeaf('tab');
+          if (leaf) this.app.workspace.setActiveLeaf(leaf, { focus: true });
+        }
+      } else {
+        const leaf = this.app.workspace.getLeaf('tab');
+        if (leaf) this.app.workspace.setActiveLeaf(leaf, { focus: true });
+      }
+    });
+
+    this.anchorEl.append(this.capsuleEl, this.newTabBtn);
+
+    this.rightToolsEl = document.createElement('div');
+    this.rightToolsEl.className = 'apple-tabs-right-tools';
+    this.currentMainLeaf = null;
+
+    this.modeToggleBtn = document.createElement('button');
+    this.modeToggleBtn.type = 'button';
+    this.modeToggleBtn.className = 'apple-top-tool-btn is-mode-btn';
+    this.modeToggleBtn.title = '切换阅读 / 编辑视图';
+    this.modeToggleBtn.innerHTML = BOOK_READ_SVG;
+    this.modeToggleBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const leaf = this.currentMainLeaf;
+      const view = leaf?.view;
+      if (view && typeof view.getMode === 'function' && typeof leaf.setViewState === 'function') {
+        const curMode = view.getMode(); // 'preview' or 'source'
+        const nextMode = curMode === 'preview' ? 'source' : 'preview';
+        const vs = leaf.getViewState();
+        vs.state = Object.assign({}, vs.state, { mode: nextMode });
+        leaf.setViewState(vs);
+        requestAnimationFrame(() => this.syncModeButtonIcon());
+        return;
+      }
+      this.app.commands?.executeCommandById?.('markdown:toggle-preview');
+      requestAnimationFrame(() => this.syncModeButtonIcon());
+    });
+
+    this.moreMenuBtn = document.createElement('button');
+    this.moreMenuBtn.type = 'button';
+    this.moreMenuBtn.className = 'apple-top-tool-btn';
+    this.moreMenuBtn.title = '更多选项';
+    this.moreMenuBtn.innerHTML = MORE_DOTS_SVG;
+    this.moreMenuBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const leaf = this.currentMainLeaf || this.app.workspace.activeLeaf;
+      const container = leaf?.view?.containerEl;
+      const nativeMore =
+        container?.querySelector(
+          '.view-header .view-actions .view-action[aria-label*="更多"], .view-header .view-actions .view-action[aria-label*="More"]'
+        ) || container?.querySelector('.view-header .view-actions .view-action:last-child');
+      if (nativeMore) {
+        dispatchAnchoredNativeClick(nativeMore, this.moreMenuBtn, e, 'bottom-end');
+      }
+    });
+
+    const tabListBtn = document.createElement('button');
+    tabListBtn.type = 'button';
+    tabListBtn.className = 'apple-top-tool-btn';
+    tabListBtn.title = '全部标签页';
+    tabListBtn.innerHTML = TAB_LIST_SVG;
+    tabListBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const nativeList =
+        document.querySelector('.mod-root .workspace-tab-header-tab-list .clickable-icon') ||
+        document.querySelector('.mod-root .workspace-tab-header-tab-list');
+      if (nativeList) {
+        dispatchAnchoredNativeClick(nativeList, tabListBtn, e, 'bottom-end');
+      }
+    });
+
+    this.rightToggleBtn = document.createElement('button');
+    this.rightToggleBtn.type = 'button';
+    this.rightToggleBtn.className = 'apple-top-tool-btn';
+    this.rightToggleBtn.title = '展开或收起右侧大纲栏';
+    this.rightToggleBtn.innerHTML = RIGHT_SIDEBAR_SVG;
+    this.rightToggleBtn.addEventListener('click', () => {
+      this.plugin.toggleRightDrawer();
+    });
+
+    this.rightToolsEl.append(
+      this.modeToggleBtn,
+      this.moreMenuBtn,
+      tabListBtn,
+      this.rightToggleBtn
+    );
+    this.el.append(this.anchorEl, this.rightToolsEl);
+    workspaceEl.appendChild(this.el);
+
+    this.capsuleEl.addEventListener('pointerleave', () => {
+      this.hoveredTabIdx = -1;
+      this.updateGhostPill();
+    });
+
+    this.resizeObserver = new ResizeObserver(() => {
+      if (this.roRaf) cancelAnimationFrame(this.roRaf);
+      this.roRaf = requestAnimationFrame(() => {
+        this.roRaf = null;
+        this.measureStaticTabOffsets();
+        this.measureAndSnap(false);
+      });
+    });
+    this.resizeObserver.observe(workspaceEl);
+    this.resizeObserver.observe(this.baseTrackEl);
+
+    this.syncTabs(false);
+  }
+
+  getPrimaryTabsNode() {
+    const rootTabGroups = document.querySelectorAll('.workspace-split.mod-root .workspace-tabs');
+    if (rootTabGroups.length !== 1) return null;
+
+    let node = this.app.workspace.rootSplit;
+    while (node && Array.isArray(node.children) && node.children.length === 1) {
+      node = node.children[0];
+      if (node.type === 'tabs') break;
+    }
+    const tabsDom = rootTabGroups[0];
+    return { tabsModel: node?.type === 'tabs' ? node : null, tabsDom };
+  }
+
+  observeNativeTabs(tabsDom) {
+    const inner = tabsDom?.querySelector('.workspace-tab-header-container-inner');
+    if (!inner || this.observedTabInner === inner) return;
+    this.nativeTabsObserver?.disconnect();
+    this.observedTabInner = inner;
+    this.nativeTabsObserver = new MutationObserver(() => this.scheduleSync(false));
+    this.nativeTabsObserver.observe(inner, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'aria-label']
+    });
+  }
+
+  scheduleSync(animate = false) {
+    if (animate) this.pointerTriggered = true;
+    if (this.syncQueued) return;
+    this.syncQueued = true;
+    requestAnimationFrame(() => {
+      this.syncQueued = false;
+      this.syncTabs(this.pointerTriggered);
+      this.pointerTriggered = false;
+    });
+  }
+
+  syncTabs(animate) {
+    if (!this.el?.isConnected) return;
+    const primary = this.getPrimaryTabsNode();
+
+    if (!primary) {
+      document.body.classList.remove(
+        'has-apple-center-tabs',
+        'is-centered-prose-mode',
+        'is-centered-markdown-active'
+      );
+      document.body.classList.add('is-fullwidth-view-mode', 'is-split-pane-mode');
+      this.el.style.display = 'none';
+      return;
+    }
+
+    document.body.classList.remove('is-split-pane-mode');
+    document.body.classList.add('has-apple-center-tabs');
+    this.el.style.display = '';
+    this.observeNativeTabs(primary.tabsDom);
+
+    const nativeHeaders = Array.from(
+      primary.tabsDom.querySelectorAll('.workspace-tab-header-container-inner > .workspace-tab-header')
+    );
+    const leaves = primary.tabsModel?.children || [];
+    const count = Math.max(nativeHeaders.length, leaves.length);
+    if (count === 0) return;
+
+    this.capsuleEl.classList.toggle('is-single-tab', count === 1);
+
+    const focusedIdx = leaves.indexOf(this.app.workspace.activeLeaf);
+    const modelCurrentIdx =
+      typeof primary.tabsModel?.currentTab === 'number' ? primary.tabsModel.currentTab : -1;
+
+    let activeIdx = focusedIdx >= 0 ? focusedIdx : modelCurrentIdx >= 0 ? modelCurrentIdx : 0;
+    const descriptors = [];
+    for (let i = 0; i < count; i++) {
+      const leaf = leaves[i] || null;
+      const nh = nativeHeaders[i] || null;
+      const isDomActive = Boolean(nh?.classList.contains('is-active'));
+      if (focusedIdx < 0 && modelCurrentIdx < 0 && isDomActive) activeIdx = i;
+
+      const isPinned = Boolean(
+        nh?.querySelector('.mod-pinned') || leaf?.getViewState?.()?.pinned
+      );
+      const { title, isChat } = getSmartLeafTitle(this.app, leaf, nh);
+      descriptors.push({
+        id: leaf?.id || String(i),
+        leaf,
+        nh,
+        isActive: i === activeIdx,
+        isPinned,
+        title,
+        isChat
+      });
+    }
+
+    const signature = descriptors
+      .map((d) => `${d.id}:${d.title}:${d.isChat ? 1 : 0}:${d.isPinned ? 1 : 0}`)
+      .join('||');
+
+    const structureChanged = signature !== this.lastTabsSignature;
+    if (structureChanged) {
+      this.lastTabsSignature = signature;
+      this.baseTrackEl.replaceChildren();
+      this.clippedTrackEl.replaceChildren();
+      this.tabEntries = [];
+
+      for (let i = 0; i < descriptors.length; i++) {
+        const d = descriptors[i];
+        const baseBtn = this.createTabDom(d.title, d.isChat, d.isPinned, true);
+        const clipBtn = this.createTabDom(d.title, d.isChat, d.isPinned, false);
+
+        baseBtn.addEventListener('pointerenter', () => {
+          this.hoveredTabIdx = i;
+          this.updateGhostPill();
+        });
+
+        baseBtn.addEventListener('click', (e) => {
+          if (e.target.closest('.apple-tab-close')) return;
+          e.preventDefault();
+          const entry = this.tabEntries[i];
+          if (!entry || i === this.activeIdx) return;
+
+          this.activeIdx = i;
+          for (let k = 0; k < this.tabEntries.length; k++) {
+            this.tabEntries[k].baseBtn.classList.toggle('is-active', k === i);
+          }
+          this.hoveredTabIdx = -1;
+          this.updateGhostPill();
+          this.measureAndSnap(true);
+
+          requestAnimationFrame(() => {
+            if (entry.leaf) {
+              this.app.workspace.setActiveLeaf(entry.leaf, { focus: true });
+            } else if (entry.nh) {
+              entry.nh.click();
+            }
+          });
+        });
+
+        baseBtn.addEventListener('auxclick', (e) => {
+          if (e.button === 1) {
+            e.preventDefault();
+            const entry = this.tabEntries[i];
+            if (entry?.leaf && !entry.isPinned) entry.leaf.detach();
+          }
+        });
+
+        baseBtn.addEventListener('contextmenu', (e) => {
+          const entry = this.tabEntries[i];
+          if (!entry?.nh) return;
+          e.preventDefault();
+          const r = baseBtn.getBoundingClientRect();
+          entry.nh.dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true,
+              cancelable: true,
+              view: window,
+              clientX: e.clientX || r.left + r.width / 2,
+              clientY: e.clientY || r.bottom + 4,
+              button: 2
+            })
+          );
+        });
+
+        const closeEl = baseBtn.querySelector('.apple-tab-close');
+        if (closeEl) {
+          closeEl.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.pointerTriggered = true;
+            const entry = this.tabEntries[i];
+            if (entry?.leaf) entry.leaf.detach();
+            else entry?.nh?.querySelector('.workspace-tab-header-inner-close-button')?.click();
+          });
+        }
+
+        this.baseTrackEl.appendChild(baseBtn);
+        this.clippedTrackEl.appendChild(clipBtn);
+        this.tabEntries.push({
+          baseBtn,
+          clipBtn,
+          leaf: d.leaf,
+          nh: d.nh,
+          isPinned: d.isPinned,
+          x: 0,
+          w: 110
+        });
+      }
+    } else {
+      for (let i = 0; i < descriptors.length; i++) {
+        if (this.tabEntries[i]) {
+          this.tabEntries[i].leaf = descriptors[i].leaf;
+          this.tabEntries[i].nh = descriptors[i].nh;
+          this.tabEntries[i].isPinned = descriptors[i].isPinned;
+        }
+      }
+    }
+
+    const prevActive = this.activeIdx;
+    this.activeIdx = activeIdx;
+    for (let i = 0; i < this.tabEntries.length; i++) {
+      this.tabEntries[i].baseBtn.classList.toggle('is-active', i === activeIdx);
+    }
+
+    const activeMainLeaf = leaves[activeIdx] || this.app.workspace.activeLeaf;
+    this.currentMainLeaf = activeMainLeaf;
+
+    const viewType =
+      activeMainLeaf?.view?.getViewType?.() ||
+      activeMainLeaf?.view?.containerEl?.getAttribute?.('data-type') ||
+      '';
+    const readableOn = this.app.vault.getConfig('readableLineLength') !== false;
+    const isCenteredMarkdown = viewType === 'markdown' && readableOn;
+    const isCenteredProse = isCenteredMarkdown || viewType === 'empty';
+
+    document.body.classList.toggle('is-centered-prose-mode', isCenteredProse);
+    document.body.classList.toggle('is-fullwidth-view-mode', !isCenteredProse);
+    document.body.classList.toggle('is-centered-markdown-active', isCenteredMarkdown);
+
+    if (this.modeToggleBtn) {
+      this.modeToggleBtn.style.display = viewType === 'markdown' ? '' : 'none';
+      if (viewType === 'markdown') this.syncModeButtonIcon();
+    }
+    if (this.rightToggleBtn) {
+      this.rightToggleBtn.style.display = isCenteredMarkdown ? '' : 'none';
+      this.rightToggleBtn.classList.toggle('is-toggled-on', !this.plugin.rightDrawerClosed);
+    }
+
+    if (structureChanged) {
+      requestAnimationFrame(() => {
+        this.measureStaticTabOffsets();
+        this.measureAndSnap(animate && this.hasInitGeometry);
+        this.hasInitGeometry = true;
+      });
+    } else if (prevActive !== activeIdx || !this.hasInitGeometry) {
+      requestAnimationFrame(() => {
+        this.measureStaticTabOffsets();
+        this.measureAndSnap(this.hasInitGeometry);
+        this.hasInitGeometry = true;
+      });
+    }
+  }
+
+  syncModeButtonIcon() {
+    if (!this.modeToggleBtn) return;
+    const mode = this.currentMainLeaf?.view?.getMode?.();
+    // Same convention as Obsidian native: in Edit ('source') mode show Book icon ("Switch to Reading");
+    // in Reading ('preview') mode show Pencil icon ("Switch to Editing")!
+    const isReading = mode === 'preview';
+    if (this._lastModeReading === isReading) return;
+    this._lastModeReading = isReading;
+    this.modeToggleBtn.innerHTML = isReading ? PENCIL_EDIT_SVG : BOOK_READ_SVG;
+    const label = isReading ? '切换至编辑视图' : '切换至阅读视图';
+    this.modeToggleBtn.title = label;
+    this.modeToggleBtn.setAttribute('aria-label', label);
+  }
+
+  createTabDom(title, isChat, isPinned, interactive) {
+    const el = document.createElement(interactive ? 'button' : 'div');
+    if (interactive) el.type = 'button';
+    el.className = 'apple-tab-item';
+
+    if (isChat) {
+      const icon = document.createElement('span');
+      icon.className = 'apple-tab-chat-icon';
+      icon.innerHTML = CHAT_SPARK_SVG;
+      el.appendChild(icon);
+    }
+
+    const label = document.createElement('span');
+    label.className = 'apple-tab-label';
+    label.textContent = title;
+    el.appendChild(label);
+
+    if (isPinned) {
+      const pin = document.createElement('span');
+      pin.className = 'apple-tab-pin-dot';
+      pin.title = '已固定';
+      el.appendChild(pin);
+    } else if (interactive) {
+      const close = document.createElement('span');
+      close.className = 'apple-tab-close';
+      close.title = '关闭标签页';
+      close.innerHTML = CLOSE_X_SVG;
+      el.appendChild(close);
+    }
+
+    return el;
+  }
+
+  /* Cache all tab offsets once on structure/resize so hover & tab clicks need ZERO layout reads! */
+  measureStaticTabOffsets() {
+    if (!this.capsuleEl?.isConnected || !this.tabEntries.length) return;
+    this.cachedCapW = this.capsuleEl.offsetWidth;
+    this.cachedCapH = this.capsuleEl.offsetHeight;
+    this.cachedTrackW = this.baseTrackEl.offsetWidth || 1;
+    for (let i = 0; i < this.tabEntries.length; i++) {
+      const btn = this.tabEntries[i].baseBtn;
+      this.tabEntries[i].x = btn.offsetLeft;
+      this.tabEntries[i].w = btn.offsetWidth;
+    }
+  }
+
+  measureAndSnap(animateTransition) {
+    if (!this.capsuleEl?.isConnected || !this.tabEntries.length) return;
+    if (!this.cachedCapW) this.measureStaticTabOffsets();
+    const capW = this.cachedCapW;
+    const capH = this.cachedCapH;
+    if (capW === 0 || capH === 0) return;
+
+    if (capW !== this.lastCapW || capH !== this.lastCapH) {
+      this.lastCapW = capW;
+      this.lastCapH = capH;
+      this.hullSvg.setAttribute('width', String(capW));
+      this.hullSvg.setAttribute('height', String(capH));
+      this.hullSvg.setAttribute('viewBox', `0 0 ${capW} ${capH}`);
+      this.hullRect.setAttribute('x', '0.5');
+      this.hullRect.setAttribute('y', '0.5');
+      this.hullRect.setAttribute('width', String(Math.max(1, capW - 1)));
+      this.hullRect.setAttribute('height', String(Math.max(1, capH - 1)));
+      const rx = (capH - 1) / 2;
+      this.hullRect.setAttribute('rx', String(rx));
+      this.hullRect.setAttribute('ry', String(rx));
+    }
+
+    const activeEntry = this.tabEntries[this.activeIdx] || this.tabEntries[0];
+    if (!activeEntry) return;
+
+    const trackW = this.cachedTrackW || 1;
+    const x = clamp(activeEntry.x, 0, trackW);
+    const w = Math.max(24, activeEntry.w);
+    const rightInset = clamp(trackW - (x + w), 0, trackW);
+    const clipStr = `inset(0px ${rightInset.toFixed(2)}px 0px ${x.toFixed(2)}px round 999px)`;
+
+    const enableAnim = Boolean(animateTransition && !prefersReducedMotion);
+    this.capsuleEl.classList.toggle('is-animating', enableAnim);
+    this.activePillEl.style.clipPath = clipStr;
+    this.clippedTrackEl.style.clipPath = clipStr;
+    this.updateGhostPill();
+  }
+
+  updateGhostPill() {
+    const showGhost =
+      this.hoveredTabIdx >= 0 &&
+      this.hoveredTabIdx !== this.activeIdx &&
+      this.tabEntries[this.hoveredTabIdx];
+
+    if (!showGhost) {
+      this.ghostPillEl.style.opacity = '0';
+      return;
+    }
+
+    const trackW = this.cachedTrackW || 1;
+    const entry = this.tabEntries[this.hoveredTabIdx];
+    const gx = clamp(entry.x, 0, trackW);
+    const gw = Math.max(24, entry.w);
+    const rightInset = clamp(trackW - (gx + gw), 0, trackW);
+
+    this.ghostPillEl.style.clipPath = `inset(0px ${rightInset.toFixed(2)}px 0px ${gx.toFixed(2)}px round 999px)`;
+    this.ghostPillEl.style.opacity = '1';
+  }
+
+  destroy() {
+    if (this.roRaf) cancelAnimationFrame(this.roRaf);
+    this.nativeTabsObserver?.disconnect();
+    this.resizeObserver?.disconnect();
+    this.el?.remove();
+    document.body.classList.remove(
+      'has-apple-center-tabs',
+      'is-centered-prose-mode',
+      'is-fullwidth-view-mode',
+      'is-centered-markdown-active',
+      'is-split-pane-mode'
+    );
+  }
+}
+
+/* ==========================================================================
+   Engine 3: RailController (Decoupled Layout Cache + Single-Path Wave Ticks)
+   Zero getBoundingClientRect() & zero DOM creation during pointer wave hover!
    ========================================================================== */
 class RailController {
   constructor(app, container) {
@@ -146,13 +2312,20 @@ class RailController {
     this.isDragging = false;
     this.previewEl = null;
 
+    this.cachedRectLeft = 0;
+    this.cachedRectTop = 0;
+    this.lastSvgW = 0;
+    this.lastSvgH = 0;
+
     this.orbY = null;
     this.orbV = 0;
     this.targetOrbY = null;
     this.rafId = null;
-    this.measureQueued = false;
+    this.layoutQueued = false;
+    this.waveQueued = false;
     this.lastFrameTime = 0;
     this.rows = [];
+    this.activeRow = null;
 
     this.mount();
   }
@@ -161,19 +2334,39 @@ class RailController {
     this.svg = document.createElementNS(SVG_NS, 'svg');
     this.svg.setAttribute('class', 'apple-rail-svg');
 
-    this.gConnectors = document.createElementNS(SVG_NS, 'g');
-    this.gSpine = document.createElementNS(SVG_NS, 'g');
-    this.gTicks = document.createElementNS(SVG_NS, 'g');
+    this.connPath = document.createElementNS(SVG_NS, 'path');
+    this.connPath.setAttribute('class', 'apple-rail-connector');
+
+    this.connActivePath = document.createElementNS(SVG_NS, 'path');
+    this.connActivePath.setAttribute('class', 'apple-rail-connector-active');
+
+    this.spineLine = document.createElementNS(SVG_NS, 'line');
+    this.spineLine.setAttribute('class', 'apple-rail-spine');
+    this.spineLine.setAttribute('x1', String(RAIL_X));
+    this.spineLine.setAttribute('x2', String(RAIL_X));
+
+    // Single batched `<path>` for ALL wave ticks instead of 100+ `<line>` nodes!
+    this.ticksPath = document.createElementNS(SVG_NS, 'path');
+    this.ticksPath.setAttribute('class', 'apple-rail-tick');
+
+    this.activeTickLine = document.createElementNS(SVG_NS, 'line');
+    this.activeTickLine.setAttribute('class', 'apple-rail-tick is-active');
+    this.activeTickLine.setAttribute('x1', String(RAIL_X));
+
     this.orb = document.createElementNS(SVG_NS, 'circle');
     this.orb.setAttribute('class', 'apple-rail-orb');
     this.orb.setAttribute('cx', String(RAIL_X));
     this.orb.setAttribute('r', '3.6');
     this.orb.style.display = 'none';
 
-    this.svg.appendChild(this.gConnectors);
-    this.svg.appendChild(this.gSpine);
-    this.svg.appendChild(this.gTicks);
-    this.svg.appendChild(this.orb);
+    this.svg.append(
+      this.connPath,
+      this.connActivePath,
+      this.spineLine,
+      this.ticksPath,
+      this.activeTickLine,
+      this.orb
+    );
 
     this.hitStrip = document.createElement('div');
     this.hitStrip.className = 'apple-rail-hit';
@@ -181,25 +2374,30 @@ class RailController {
     this.container.appendChild(this.svg);
     this.container.appendChild(this.hitStrip);
 
+    this.onPointerEnter = () => {
+      const r = this.container.getBoundingClientRect();
+      this.cachedRectLeft = r.left;
+      this.cachedRectTop = r.top;
+    };
+
     this.onPointerMove = (e) => {
-      const rect = this.container.getBoundingClientRect();
-      const relX = e.clientX - rect.left;
+      const relX = e.clientX - this.cachedRectLeft;
       if (!this.isDragging && relX > 56) {
         if (this.pointerY !== null) {
           this.pointerY = null;
-          this.scheduleRender();
+          this.scheduleWaveUpdate();
         }
         return;
       }
-      this.pointerY = e.clientY - rect.top + this.container.scrollTop;
+      this.pointerY = e.clientY - this.cachedRectTop + this.container.scrollTop;
       if (this.isDragging) this.updateDragTarget();
-      this.scheduleRender();
+      this.scheduleWaveUpdate();
     };
 
     this.onPointerLeave = () => {
       if (!this.isDragging && this.pointerY !== null) {
         this.pointerY = null;
-        this.scheduleRender();
+        this.scheduleWaveUpdate();
       }
     };
 
@@ -209,8 +2407,10 @@ class RailController {
       this.hitStrip.setPointerCapture(e.pointerId);
       this.isDragging = true;
       this.orb.setAttribute('r', '4.5');
-      const rect = this.container.getBoundingClientRect();
-      this.pointerY = e.clientY - rect.top + this.container.scrollTop;
+      const r = this.container.getBoundingClientRect();
+      this.cachedRectLeft = r.left;
+      this.cachedRectTop = r.top;
+      this.pointerY = e.clientY - r.top + this.container.scrollTop;
       this.updateDragTarget();
       this.startSpringLoop();
     };
@@ -229,6 +2429,7 @@ class RailController {
       this.scheduleRender();
     };
 
+    this.container.addEventListener('pointerenter', this.onPointerEnter, { passive: true });
     this.container.addEventListener('pointermove', this.onPointerMove, { passive: true });
     this.container.addEventListener('pointerleave', this.onPointerLeave, { passive: true });
     this.hitStrip.addEventListener('pointerdown', this.onPointerDown);
@@ -240,6 +2441,15 @@ class RailController {
         if (m.target === this.svg || this.svg.contains(m.target) || m.target === this.hitStrip) {
           continue;
         }
+        if (
+          m.type === 'attributes' &&
+          m.attributeName === 'class' &&
+          m.target instanceof HTMLElement &&
+          m.target.classList.contains('tree-item-self')
+        ) {
+          // Ignore transient rail-preview class toggles during drag!
+          if (this.isDragging) continue;
+        }
         this.scheduleRender();
         break;
       }
@@ -249,7 +2459,7 @@ class RailController {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class', 'style']
+      attributeFilter: ['class']
     });
 
     this.resizeObserver = new ResizeObserver(() => this.scheduleRender());
@@ -269,14 +2479,16 @@ class RailController {
 
   findNearestRow(y) {
     if (!this.rows.length || y === null) return null;
-    let best = this.rows[0];
-    let bestDist = Math.abs(best.centerY - y);
-    for (let i = 1; i < this.rows.length; i++) {
-      const d = Math.abs(this.rows[i].centerY - y);
-      if (d < bestDist) {
-        best = this.rows[i];
-        bestDist = d;
-      }
+    let lo = 0;
+    let hi = this.rows.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.rows[mid].centerY < y) lo = mid + 1;
+      else hi = mid;
+    }
+    let best = this.rows[lo];
+    if (lo > 0 && Math.abs(this.rows[lo - 1].centerY - y) < Math.abs(best.centerY - y)) {
+      best = this.rows[lo - 1];
     }
     return best;
   }
@@ -293,11 +2505,21 @@ class RailController {
     }
   }
 
-  scheduleRender() {
-    if (this.measureQueued) return;
-    this.measureQueued = true;
+  scheduleWaveUpdate() {
+    if (this.waveQueued || this.layoutQueued) return;
+    this.waveQueued = true;
     requestAnimationFrame(() => {
-      this.measureQueued = false;
+      this.waveQueued = false;
+      this.drawWaveTicks();
+    });
+  }
+
+  scheduleRender() {
+    if (this.layoutQueued) return;
+    this.layoutQueued = true;
+    requestAnimationFrame(() => {
+      this.layoutQueued = false;
+      this.waveQueued = false;
       this.measureAndDraw();
     });
   }
@@ -306,19 +2528,71 @@ class RailController {
     return Math.round(v) + 0.5;
   }
 
+  /* Fast O(N) pure arithmetic path update — 0 layout reads, 0 DOM allocations! */
+  drawWaveTicks() {
+    const rows = this.rows;
+    if (!rows.length) {
+      this.ticksPath.setAttribute('d', '');
+      this.activeTickLine.style.display = 'none';
+      return;
+    }
+
+    const activeRow = this.activeRow;
+    const py = this.pointerY;
+    const parts = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row === activeRow) continue;
+      let len = row.isFolder ? 5.5 : 3.5;
+      if (py !== null && !prefersReducedMotion) {
+        const dy = row.centerY - py;
+        if (dy > -95 && dy < 95) {
+          len += 7.5 * Math.exp(-(dy * dy) / 1352);
+        }
+      }
+      parts.push(`M ${RAIL_X} ${row.centerY} H ${(RAIL_X + len).toFixed(2)}`);
+    }
+
+    this.ticksPath.setAttribute('d', parts.join(' '));
+
+    if (activeRow) {
+      let aLen = 8.5;
+      if (py !== null && !prefersReducedMotion) {
+        const dy = activeRow.centerY - py;
+        if (dy > -95 && dy < 95) {
+          aLen = Math.max(8.5, (activeRow.isFolder ? 5.5 : 3.5) + 7.5 * Math.exp(-(dy * dy) / 1352));
+        }
+      }
+      this.activeTickLine.style.display = '';
+      this.activeTickLine.setAttribute('y1', String(activeRow.centerY));
+      this.activeTickLine.setAttribute('x2', (RAIL_X + aLen).toFixed(2));
+      this.activeTickLine.setAttribute('y2', String(activeRow.centerY));
+    } else {
+      this.activeTickLine.style.display = 'none';
+    }
+  }
+
   measureAndDraw() {
     if (!this.container.isConnected) return;
     const cRect = this.container.getBoundingClientRect();
     if (cRect.width === 0 || cRect.height === 0) return;
+
+    this.cachedRectLeft = cRect.left;
+    this.cachedRectTop = cRect.top;
 
     const scrollTop = this.container.scrollTop;
     const scrollLeft = this.container.scrollLeft;
     const totalH = Math.max(this.container.scrollHeight, cRect.height);
     const totalW = Math.max(this.container.scrollWidth, cRect.width);
 
-    this.svg.setAttribute('width', String(totalW));
-    this.svg.setAttribute('height', String(totalH));
-    this.hitStrip.style.height = `${totalH}px`;
+    if (totalW !== this.lastSvgW || totalH !== this.lastSvgH) {
+      this.lastSvgW = totalW;
+      this.lastSvgH = totalH;
+      this.svg.setAttribute('width', String(totalW));
+      this.svg.setAttribute('height', String(totalH));
+      this.hitStrip.style.height = `${totalH}px`;
+    }
 
     const selfNodes = this.container.querySelectorAll('.tree-item-self');
     const rows = [];
@@ -330,7 +2604,7 @@ class RailController {
       const centerY = this.snapHalf((r.top + r.bottom) / 2 - cRect.top + scrollTop - 0.5);
       const isFolder = el.classList.contains('nav-folder-title');
       const isActive = el.classList.contains('is-active');
-      const row = { el, r, centerY, isFolder, isActive };
+      const row = { el, centerY, isFolder, isActive };
       rows.push(row);
       if (isActive) activeRow = row;
     }
@@ -354,11 +2628,14 @@ class RailController {
     }
 
     this.rows = rows;
-    this.gSpine.replaceChildren();
-    this.gTicks.replaceChildren();
-    this.gConnectors.replaceChildren();
+    this.activeRow = activeRow;
 
     if (!rows.length) {
+      this.spineLine.style.display = 'none';
+      this.connPath.setAttribute('d', '');
+      this.connActivePath.setAttribute('d', '');
+      this.ticksPath.setAttribute('d', '');
+      this.activeTickLine.style.display = 'none';
       this.orb.style.display = 'none';
       return;
     }
@@ -367,40 +2644,20 @@ class RailController {
     const lastY = rows[rows.length - 1].centerY;
 
     if (lastY > firstY) {
-      const spine = document.createElementNS(SVG_NS, 'line');
-      spine.setAttribute('class', 'apple-rail-spine');
-      spine.setAttribute('x1', String(RAIL_X));
-      spine.setAttribute('y1', String(firstY));
-      spine.setAttribute('x2', String(RAIL_X));
-      spine.setAttribute('y2', String(lastY));
-      this.gSpine.appendChild(spine);
+      this.spineLine.style.display = '';
+      this.spineLine.setAttribute('y1', String(firstY));
+      this.spineLine.setAttribute('y2', String(lastY));
+    } else {
+      this.spineLine.style.display = 'none';
     }
 
-    for (const row of rows) {
-      let len = row.isFolder ? 5.5 : 3.5;
-      if (this.pointerY !== null) {
-        const dy = row.centerY - this.pointerY;
-        len += 7.5 * Math.exp(-(dy * dy) / (2 * 26 * 26));
-      }
-      if (activeRow === row) len = Math.max(len, 8.5);
-
-      const tick = document.createElementNS(SVG_NS, 'line');
-      tick.setAttribute('class', activeRow === row ? 'apple-rail-tick is-active' : 'apple-rail-tick');
-      tick.setAttribute('x1', String(RAIL_X));
-      tick.setAttribute('y1', String(row.centerY));
-      tick.setAttribute('x2', String((RAIL_X + len).toFixed(2)));
-      tick.setAttribute('y2', String(row.centerY));
-      this.gTicks.appendChild(tick);
-    }
+    this.drawWaveTicks();
 
     const expandedFolders = this.container.querySelectorAll('.tree-item.nav-folder:not(.is-collapsed)');
     const dParts = [];
     const activeParts = [];
 
     for (const folder of expandedFolders) {
-      const fRect = folder.getBoundingClientRect();
-      if (fRect.height === 0) continue;
-
       const folderSelf = folder.querySelector(':scope > .nav-folder-title');
       const chevron =
         folderSelf?.querySelector('.collapse-icon svg') ||
@@ -421,7 +2678,7 @@ class RailController {
         if (!kidSelf) continue;
         const kr = kidSelf.getBoundingClientRect();
         if (kr.height === 0) continue;
-        kidItems.push({ kid, kidSelf, kr });
+        kidItems.push({ kidSelf, kr });
       }
 
       if (!kidItems.length) continue;
@@ -469,25 +2726,14 @@ class RailController {
       }
     }
 
-    if (dParts.length) {
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.setAttribute('class', 'apple-rail-connector');
-      path.setAttribute('d', dParts.join(' '));
-      this.gConnectors.appendChild(path);
-    }
-
-    if (activeParts.length) {
-      const activePath = document.createElementNS(SVG_NS, 'path');
-      activePath.setAttribute('class', 'apple-rail-connector-active');
-      activePath.setAttribute('d', activeParts.join(' '));
-      this.gConnectors.appendChild(activePath);
-    }
+    this.connPath.setAttribute('d', dParts.join(' '));
+    this.connActivePath.setAttribute('d', activeParts.join(' '));
 
     if (!this.isDragging) {
       if (activeRow) {
         this.orb.style.display = '';
         this.targetOrbY = activeRow.centerY;
-        if (this.orbY === null) {
+        if (this.orbY === null || prefersReducedMotion) {
           this.orbY = this.targetOrbY;
           this.orb.setAttribute('cy', String(this.orbY));
         } else if (Math.abs(this.targetOrbY - this.orbY) > 0.2) {
@@ -512,9 +2758,7 @@ class RailController {
       }
       if (this.orbY === null) this.orbY = this.targetOrbY;
 
-      const stiffness = 340;
-      const damping = 32;
-      const force = stiffness * (this.targetOrbY - this.orbY) - damping * this.orbV;
+      const force = 340 * (this.targetOrbY - this.orbY) - 32 * this.orbV;
       this.orbV += force * dt;
       this.orbY += this.orbV * dt;
 
@@ -536,6 +2780,7 @@ class RailController {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.mutationObserver?.disconnect();
     this.resizeObserver?.disconnect();
+    this.container.removeEventListener('pointerenter', this.onPointerEnter);
     this.container.removeEventListener('pointermove', this.onPointerMove);
     this.container.removeEventListener('pointerleave', this.onPointerLeave);
     this.hitStrip?.removeEventListener('pointerdown', this.onPointerDown);
@@ -548,33 +2793,525 @@ class RailController {
 }
 
 /* ==========================================================================
-   Part 2: Main Plugin — Tree Rail + ChatGPT Export Conversation Beautifier
+   Engine 3B: OutlineRailController
+   Zero-Reflow Single-Path Reading Progress Axis + O(log N) Line Scroll-Spy
+   + 2nd-Order Spring Pill Cursor & Drag-to-Scrub Navigation
+   ========================================================================== */
+function stripHeadingMd(s) {
+  return String(s || '')
+    .replace(/[*_`~[\]]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+class OutlineRailController {
+  constructor(app, container) {
+    this.app = app;
+    this.container = container;
+    this.pointerY = null;
+    this.isDragging = false;
+    this.previewEl = null;
+
+    this.cachedRectLeft = 0;
+    this.cachedRectTop = 0;
+    this.lastSvgW = 0;
+    this.lastSvgH = 0;
+
+    this.cursorY = null;
+    this.cursorV = 0;
+    this.targetCursorY = null;
+    this.rafId = null;
+    this.layoutQueued = false;
+    this.waveQueued = false;
+    this.spyQueued = false;
+    this.lastFrameTime = 0;
+
+    this.rows = [];
+    this.activeRow = null;
+    this.boundScroller = null;
+
+    this.mount();
+  }
+
+  mount() {
+    this.container.querySelectorAll('.apple-outline-rail-svg, .apple-outline-rail-hit').forEach((n) => n.remove());
+
+    this.svg = document.createElementNS(SVG_NS, 'svg');
+    this.svg.setAttribute('class', 'apple-outline-rail-svg');
+
+    this.spineLine = document.createElementNS(SVG_NS, 'line');
+    this.spineLine.setAttribute('class', 'apple-rail-spine');
+    this.spineLine.setAttribute('x1', String(RAIL_X));
+    this.spineLine.setAttribute('x2', String(RAIL_X));
+
+    this.ticksPath = document.createElementNS(SVG_NS, 'path');
+    this.ticksPath.setAttribute('class', 'apple-rail-tick');
+
+    // Spring-driven vertical pill indicator + horizontal active tick
+    this.cursorPill = document.createElementNS(SVG_NS, 'line');
+    this.cursorPill.setAttribute('class', 'apple-outline-cursor-pill');
+    this.cursorPill.setAttribute('x1', String(RAIL_X));
+    this.cursorPill.setAttribute('x2', String(RAIL_X));
+    this.cursorPill.style.display = 'none';
+
+    this.activeTick = document.createElementNS(SVG_NS, 'line');
+    this.activeTick.setAttribute('class', 'apple-rail-tick is-active');
+    this.activeTick.setAttribute('x1', String(RAIL_X));
+    this.activeTick.style.display = 'none';
+
+    this.svg.append(this.spineLine, this.ticksPath, this.activeTick, this.cursorPill);
+
+    this.hitStrip = document.createElement('div');
+    this.hitStrip.className = 'apple-outline-rail-hit';
+
+    this.container.append(this.svg, this.hitStrip);
+
+    this.onPointerEnter = () => {
+      const r = this.container.getBoundingClientRect();
+      this.cachedRectLeft = r.left;
+      this.cachedRectTop = r.top;
+    };
+
+    this.onPointerMove = (e) => {
+      const relX = e.clientX - this.cachedRectLeft;
+      if (!this.isDragging && relX > 48) {
+        if (this.pointerY !== null) {
+          this.pointerY = null;
+          this.scheduleWaveUpdate();
+        }
+        return;
+      }
+      this.pointerY = e.clientY - this.cachedRectTop + this.container.scrollTop;
+      if (this.isDragging) this.updateDragTarget();
+      this.scheduleWaveUpdate();
+    };
+
+    this.onPointerLeave = () => {
+      if (!this.isDragging && this.pointerY !== null) {
+        this.pointerY = null;
+        this.scheduleWaveUpdate();
+      }
+    };
+
+    this.onPointerDown = (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      this.hitStrip.setPointerCapture(e.pointerId);
+      this.isDragging = true;
+      const r = this.container.getBoundingClientRect();
+      this.cachedRectLeft = r.left;
+      this.cachedRectTop = r.top;
+      this.pointerY = e.clientY - r.top + this.container.scrollTop;
+      this.updateDragTarget();
+      this.startSpringLoop();
+    };
+
+    this.onPointerUp = (e) => {
+      if (!this.isDragging) return;
+      this.isDragging = false;
+      try {
+        this.hitStrip.releasePointerCapture(e.pointerId);
+      } catch (_) {}
+      const nearest = this.findNearestRow(this.pointerY);
+      this.clearPreview();
+      if (nearest?.el) nearest.el.click();
+      this.scheduleScrollSpy();
+    };
+
+    this.container.addEventListener('pointerenter', this.onPointerEnter, { passive: true });
+    this.container.addEventListener('pointermove', this.onPointerMove, { passive: true });
+    this.container.addEventListener('pointerleave', this.onPointerLeave, { passive: true });
+    this.hitStrip.addEventListener('pointerdown', this.onPointerDown);
+    this.hitStrip.addEventListener('pointerup', this.onPointerUp);
+    this.hitStrip.addEventListener('pointercancel', this.onPointerUp);
+
+    this.onMainScroll = () => this.scheduleScrollSpy();
+
+    this.resizeObserver = new ResizeObserver(() => this.scheduleLayout());
+    this.resizeObserver.observe(this.container);
+    const treeRoot = this.container.querySelector(':scope > div');
+    if (treeRoot) this.resizeObserver.observe(treeRoot);
+
+    this.bindActiveScroller();
+    this.scheduleLayout();
+  }
+
+  bindActiveScroller() {
+    const rootTabs = document.querySelector('.workspace-split.mod-root .workspace-tabs');
+    const visLeaf =
+      rootTabs?.querySelector('.workspace-tab-container > .workspace-leaf.mod-active') ||
+      rootTabs?.querySelector('.workspace-tab-container > .workspace-leaf:not([style*="display: none"])');
+    const scroller =
+      visLeaf?.querySelector('.markdown-preview-view') ||
+      visLeaf?.querySelector('.markdown-source-view.mod-cm6 .cm-scroller') ||
+      null;
+
+    if (this.boundScroller === scroller) return;
+    this.boundScroller?.removeEventListener('scroll', this.onMainScroll);
+    this.boundScroller = scroller;
+    this.boundScroller?.addEventListener('scroll', this.onMainScroll, { passive: true });
+  }
+
+  getActiveMainMarkdownView() {
+    const leaves = this.app.workspace.getLeavesOfType('markdown');
+    for (const l of leaves) {
+      if (l.containerEl?.offsetParent !== null) return l.view;
+    }
+    return leaves[0]?.view || null;
+  }
+
+  clearPreview() {
+    if (this.previewEl) {
+      this.previewEl.classList.remove('is-rail-preview');
+      this.previewEl = null;
+    }
+  }
+
+  findNearestRow(y) {
+    if (!this.rows.length || y === null) return null;
+    let lo = 0;
+    let hi = this.rows.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.rows[mid].centerY < y) lo = mid + 1;
+      else hi = mid;
+    }
+    let best = this.rows[lo];
+    if (lo > 0 && Math.abs(this.rows[lo - 1].centerY - y) < Math.abs(best.centerY - y)) {
+      best = this.rows[lo - 1];
+    }
+    return best;
+  }
+
+  updateDragTarget() {
+    const nearest = this.findNearestRow(this.pointerY);
+    if (nearest) {
+      this.targetCursorY = nearest.centerY;
+      if (this.previewEl !== nearest.el) {
+        this.clearPreview();
+        this.previewEl = nearest.el;
+        this.previewEl.classList.add('is-rail-preview');
+      }
+    }
+  }
+
+  scheduleLayout() {
+    if (this.layoutQueued) return;
+    this.layoutQueued = true;
+    requestAnimationFrame(() => {
+      this.layoutQueued = false;
+      this.waveQueued = false;
+      this.bindActiveScroller();
+      this.measureLayout();
+    });
+  }
+
+  scheduleWaveUpdate() {
+    if (this.waveQueued || this.layoutQueued) return;
+    this.waveQueued = true;
+    requestAnimationFrame(() => {
+      this.waveQueued = false;
+      this.drawWaveTicks();
+    });
+  }
+
+  scheduleScrollSpy() {
+    if (this.spyQueued || this.isDragging) return;
+    this.spyQueued = true;
+    requestAnimationFrame(() => {
+      this.spyQueued = false;
+      this.updateActiveReadingRow();
+    });
+  }
+
+  measureLayout() {
+    if (!this.container.isConnected) return;
+    const cRect = this.container.getBoundingClientRect();
+    if (cRect.width === 0 || cRect.height === 0) return;
+
+    this.cachedRectLeft = cRect.left;
+    this.cachedRectTop = cRect.top;
+
+    const scrollTop = this.container.scrollTop;
+    const totalH = Math.max(this.container.scrollHeight, cRect.height);
+    const totalW = Math.max(this.container.scrollWidth, cRect.width);
+
+    if (totalW !== this.lastSvgW || totalH !== this.lastSvgH) {
+      this.lastSvgW = totalW;
+      this.lastSvgH = totalH;
+      this.svg.setAttribute('width', String(totalW));
+      this.svg.setAttribute('height', String(totalH));
+      this.hitStrip.style.height = `${totalH}px`;
+    }
+
+    const mdView = this.getActiveMainMarkdownView();
+    const file = mdView?.file;
+    const allHeadings = (file && this.app.metadataCache.getFileCache(file)?.headings) || [];
+
+    const selfNodes = this.container.querySelectorAll('.tree-item-self');
+    const rows = [];
+    let hCursor = 0;
+
+    for (const el of selfNodes) {
+      if (el.style.getPropertyValue('margin-inline-start')) {
+        el.style.removeProperty('margin-inline-start');
+        el.style.removeProperty('padding-inline-start');
+      }
+      const r = el.getBoundingClientRect();
+      if (r.height === 0 || r.width === 0) continue;
+
+      const centerY = Math.round((r.top + r.bottom) / 2 - cRect.top + scrollTop) + 0.5;
+      const inner = el.querySelector('.tree-item-inner');
+      const rawTitle = el.dataset.gptOrigLabel || inner?.textContent?.trim() || '';
+      const normRaw = stripHeadingMd(rawTitle);
+
+      let matchedLine = -1;
+      let matchedLevel = 2;
+      for (let k = hCursor; k < allHeadings.length; k++) {
+        if (stripHeadingMd(allHeadings[k].heading) === normRaw) {
+          matchedLine = allHeadings[k].position.start.line;
+          matchedLevel = allHeadings[k].level;
+          hCursor = k + 1;
+          break;
+        }
+      }
+
+      const isQuestion = el.classList.contains('gpt-outline-user-item');
+      rows.push({
+        el,
+        centerY,
+        startLine: matchedLine,
+        level: matchedLevel,
+        isMajor: isQuestion || matchedLevel <= 2
+      });
+    }
+
+    this.rows = rows;
+    if (!rows.length) {
+      this.spineLine.style.display = 'none';
+      this.ticksPath.setAttribute('d', '');
+      this.cursorPill.style.display = 'none';
+      this.activeTick.style.display = 'none';
+      return;
+    }
+
+    const firstY = rows[0].centerY;
+    const lastY = rows[rows.length - 1].centerY;
+    if (lastY > firstY) {
+      this.spineLine.style.display = '';
+      this.spineLine.setAttribute('y1', String(firstY));
+      this.spineLine.setAttribute('y2', String(lastY));
+    } else {
+      this.spineLine.style.display = 'none';
+    }
+
+    this.updateActiveReadingRow(true);
+  }
+
+  /* O(log N) pure in-memory line lookup via `view.currentMode.getScroll()` — 0 DOM queries! */
+  updateActiveReadingRow(forceRedraw = false) {
+    if (!this.rows.length) return;
+    const mdView = this.getActiveMainMarkdownView();
+    const scrollLine = mdView?.currentMode?.getScroll?.();
+
+    let nextActive = null;
+
+    if (typeof scrollLine === 'number') {
+      // Check if scrolled to very bottom of container
+      const sc = this.boundScroller;
+      if (sc && sc.scrollHeight > sc.clientHeight + 20 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 16) {
+        nextActive = this.rows[this.rows.length - 1];
+      } else {
+        const probeLine = scrollLine + 3.2;
+        for (let i = 0; i < this.rows.length; i++) {
+          const sl = this.rows[i].startLine;
+          if (sl >= 0 && sl <= probeLine) {
+            nextActive = this.rows[i];
+          } else if (sl > probeLine) {
+            break;
+          }
+        }
+        if (!nextActive) nextActive = this.rows[0];
+      }
+    } else {
+      nextActive = this.rows.find((r) => r.el.classList.contains('is-active')) || this.rows[0];
+    }
+
+    const changed = nextActive !== this.activeRow;
+    if (!changed && !forceRedraw) return;
+
+    if (this.activeRow && this.activeRow !== nextActive) {
+      this.activeRow.el.classList.remove('is-active-reading');
+    }
+    this.activeRow = nextActive;
+    if (nextActive) {
+      nextActive.el.classList.add('is-active-reading');
+    }
+
+    this.drawWaveTicks();
+
+    if (nextActive && !this.isDragging) {
+      this.cursorPill.style.display = '';
+      this.targetCursorY = nextActive.centerY;
+      if (this.cursorY === null || prefersReducedMotion) {
+        this.cursorY = this.targetCursorY;
+        this.applyCursorY(this.cursorY);
+      } else if (Math.abs(this.targetCursorY - this.cursorY) > 0.2) {
+        this.startSpringLoop();
+      }
+    }
+  }
+
+  applyCursorY(y) {
+    this.cursorPill.setAttribute('y1', (y - 6).toFixed(2));
+    this.cursorPill.setAttribute('y2', (y + 6).toFixed(2));
+  }
+
+  drawWaveTicks() {
+    const rows = this.rows;
+    if (!rows.length) {
+      this.ticksPath.setAttribute('d', '');
+      this.activeTick.style.display = 'none';
+      return;
+    }
+
+    const py = this.pointerY;
+    const activeRow = this.activeRow;
+    const parts = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row === activeRow) continue;
+      let len = row.isMajor ? 5 : 3;
+      if (py !== null && !prefersReducedMotion) {
+        const dy = row.centerY - py;
+        if (dy > -85 && dy < 85) {
+          len += 6.5 * Math.exp(-(dy * dy) / 1152);
+        }
+      }
+      parts.push(`M ${RAIL_X} ${row.centerY} H ${(RAIL_X + len).toFixed(2)}`);
+    }
+
+    this.ticksPath.setAttribute('d', parts.join(' '));
+
+    if (activeRow) {
+      this.activeTick.style.display = '';
+      this.activeTick.setAttribute('y1', String(activeRow.centerY));
+      this.activeTick.setAttribute('x2', String(RAIL_X + 8.5));
+      this.activeTick.setAttribute('y2', String(activeRow.centerY));
+    } else {
+      this.activeTick.style.display = 'none';
+    }
+  }
+
+  startSpringLoop() {
+    if (this.rafId !== null) return;
+    this.lastFrameTime = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.032, (now - this.lastFrameTime) / 1000 || 0.016);
+      this.lastFrameTime = now;
+
+      if (this.targetCursorY === null) {
+        this.rafId = null;
+        return;
+      }
+      if (this.cursorY === null) this.cursorY = this.targetCursorY;
+
+      const force = 380 * (this.targetCursorY - this.cursorY) - 34 * this.cursorV;
+      this.cursorV += force * dt;
+      this.cursorY += this.cursorV * dt;
+      this.applyCursorY(this.cursorY);
+
+      if (Math.abs(this.targetCursorY - this.cursorY) < 0.12 && Math.abs(this.cursorV) < 0.4) {
+        this.cursorY = this.targetCursorY;
+        this.cursorV = 0;
+        this.applyCursorY(this.cursorY);
+        this.rafId = null;
+        return;
+      }
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  destroy() {
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.boundScroller?.removeEventListener('scroll', this.onMainScroll);
+    this.resizeObserver?.disconnect();
+    this.container.removeEventListener('pointerenter', this.onPointerEnter);
+    this.container.removeEventListener('pointermove', this.onPointerMove);
+    this.container.removeEventListener('pointerleave', this.onPointerLeave);
+    this.hitStrip?.removeEventListener('pointerdown', this.onPointerDown);
+    this.hitStrip?.removeEventListener('pointerup', this.onPointerUp);
+    this.hitStrip?.removeEventListener('pointercancel', this.onPointerUp);
+    this.clearPreview();
+    if (this.activeRow) this.activeRow.el.classList.remove('is-active-reading');
+    this.svg?.remove();
+    this.hitStrip?.remove();
+  }
+}
+
+/* ==========================================================================
+   Main Plugin — Lazy Card Hydration + O(1) Fast-Skip PostProcessor
    ========================================================================== */
 module.exports = class AppleTreeRailPlugin extends Plugin {
   async onload() {
+    this._unloaded = false;
     this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    if (this._unloaded) return;
+
     this.controllers = new Map();
     this.questionSnippetsCache = new Map();
     this.structureCache = new Map();
+    this.chatFileFlagCache = new Map();
     this.shadowWrappers = new Set();
+    this.lazyCardTasks = new WeakMap();
     this.outlineObserver = null;
+    this._mutatingOutline = false;
+    this._outlineWasDecorated = false;
+    this.fluidDock = null;
+    this.explorerCapsule = null;
+    this.rightCapsule = null;
+    this.outlineRail = null;
+    this.centerTabBar = null;
+    this.leftDrawerClosed = false;
+    this.rightDrawerClosed = false;
+    this._drawerWarmReady = false;
+    this._warmingSplit = false;
+
+    // Shared singleton IntersectionObserver for off-screen cards (`600px` lookahead buffer)
+    if (typeof IntersectionObserver !== 'undefined') {
+      this.cardHydrationObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const host = entry.target;
+            this.cardHydrationObserver.unobserve(host);
+            const task = this.lazyCardTasks.get(host);
+            if (task) {
+              this.lazyCardTasks.delete(host);
+              task();
+            }
+          }
+        },
+        { rootMargin: '600px 0px' }
+      );
+    }
 
     this.addSettingTab(new CompanionSettingTab(this.app, this));
 
-    // Preload shared ~184KB DIL card runtime ONCE in memory
     try {
       await this.ensureDilRuntimeLoaded();
     } catch (e) {
       console.error('[apple-tree-rail] Failed to preload dil-render.js:', e);
     }
 
-    // 0. Register lightweight `chatgpt-card` & `ui-card` codeblock renderers (0 iframes, instant Shadow DOM)
     this.registerMarkdownCodeBlockProcessor('chatgpt-card', (source, el, ctx) => {
       if (!this.settings.enableCardRenderer) {
         el.createEl('pre').createEl('code', { text: source });
         return;
       }
-      this.renderLightweightCard(source, el, ctx);
+      this.scheduleCardMount(el, () => this.renderLightweightCard(source, el, ctx));
     });
 
     this.registerMarkdownCodeBlockProcessor('ui-card', (source, el, ctx) => {
@@ -582,7 +3319,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         el.createEl('pre').createEl('code', { text: source });
         return;
       }
-      this.renderCustomUiCard(source, el, ctx);
+      this.scheduleCardMount(el, () => this.renderCustomUiCard(source, el, ctx));
     });
 
     this.registerEvent(
@@ -595,21 +3332,22 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
           }
           wrap.classList.toggle('is-dark', isDark);
         }
+        this.fluidDock?.drawHull(true);
+        this.explorerCapsule?.drawHull(true);
+        this.rightCapsule?.drawHull(true);
+        this.centerTabBar?.measureAndSnap(false);
       })
     );
 
-    // 1. Register Markdown PostProcessor for exported ChatGPT conversations
     this.registerMarkdownPostProcessor((el, ctx) => {
       this.processConversationBlock(el, ctx);
     });
 
-    // 2. Global click listener for image Lightbox inspection in exported conversations
     this.onDocClick = (e) => {
       const target = e.target;
       if (!(target instanceof HTMLImageElement)) return;
       const inExport = target.closest('.is-chatgpt-export-view .markdown-preview-sizer');
       if (!inExport) return;
-      // Ignore tiny icons inside interactive Prism iframes/cards
       if (target.closest('.block-language-viz, .prism-container')) return;
       e.preventDefault();
       e.stopPropagation();
@@ -618,6 +3356,8 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     document.addEventListener('click', this.onDocClick, true);
 
     this.app.workspace.onLayoutReady(() => {
+      if (this._unloaded) return;
+      this.syncFluidChrome();
       this.syncExplorers();
       this.syncConversationViews(true);
       this.observeOutlinePanel();
@@ -625,17 +3365,28 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
 
     this.registerEvent(
       this.app.workspace.on('layout-change', () => {
+        this.syncFluidChrome();
+        this.fluidDock?.syncSidebarToggleState();
+        this.centerTabBar?.scheduleSync(false);
         this.syncExplorers();
-        this.syncConversationViews(false);
+        this.scheduleConversationSync();
         this.observeOutlinePanel();
+      })
+    );
+
+    this.registerEvent(
+      this.app.workspace.on('active-leaf-change', () => {
+        this.centerTabBar?.scheduleSync(false);
+        this.outlineRail?.scheduleLayout();
       })
     );
 
     this.registerEvent(
       this.app.workspace.on('file-open', () => {
         for (const ctrl of this.controllers.values()) ctrl.scheduleRender();
-        this.syncConversationViews(false);
-        setTimeout(() => this.decorateOutlineItems(), 120);
+        this.centerTabBar?.scheduleSync(false);
+        this.scheduleConversationSync();
+        this.outlineRail?.scheduleLayout();
       })
     );
 
@@ -643,10 +3394,156 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       this.app.metadataCache.on('changed', (file) => {
         this.questionSnippetsCache.delete(file.path);
         this.structureCache.delete(file.path);
-        this.syncConversationViews(false);
-        setTimeout(() => this.decorateOutlineItems(), 120);
+        this.chatFileFlagCache.delete(file.path);
+        this.centerTabBar?.scheduleSync(false);
+        this.scheduleConversationSync();
       })
     );
+  }
+
+  scheduleCardMount(el, mountFn) {
+    if (!this.cardHydrationObserver) {
+      mountFn();
+      return;
+    }
+    // If element is already near viewport (or detached inside Obsidian's pre-measure fragment), mount immediately
+    if (!el.isConnected) {
+      requestAnimationFrame(() => {
+        if (!el.isConnected) {
+          mountFn();
+          return;
+        }
+        const r = el.getBoundingClientRect();
+        if (r.top < window.innerHeight + 600 && r.bottom > -600) {
+          mountFn();
+        } else {
+          this.lazyCardTasks.set(el, mountFn);
+          this.cardHydrationObserver.observe(el);
+        }
+      });
+      return;
+    }
+
+    const r = el.getBoundingClientRect();
+    if (r.top < window.innerHeight + 600 && r.bottom > -600) {
+      mountFn();
+    } else {
+      this.lazyCardTasks.set(el, mountFn);
+      this.cardHydrationObserver.observe(el);
+    }
+  }
+
+  scheduleConversationSync() {
+    if (this._convSyncQueued) return;
+    this._convSyncQueued = true;
+    requestAnimationFrame(() => {
+      this._convSyncQueued = false;
+      if (!this._unloaded) this.syncConversationViews(false);
+    });
+  }
+
+  toggleLeftDrawer() {
+    this.setLeftDrawerClosed(!this.leftDrawerClosed);
+  }
+
+  setLeftDrawerClosed(closed) {
+    this.leftDrawerClosed = Boolean(closed);
+    this.settings.leftDrawerClosed = this.leftDrawerClosed;
+    document.body.classList.toggle('is-apple-left-drawer-closed', this.leftDrawerClosed);
+    this.fluidDock?.syncSidebarToggleState();
+    this.saveData(this.settings);
+  }
+
+  toggleRightDrawer() {
+    this.setRightDrawerClosed(!this.rightDrawerClosed);
+  }
+
+  setRightDrawerClosed(closed) {
+    this.rightDrawerClosed = Boolean(closed);
+    this.settings.rightDrawerClosed = this.rightDrawerClosed;
+    document.body.classList.toggle('is-apple-right-drawer-closed', this.rightDrawerClosed);
+    this.centerTabBar?.rightToggleBtn?.classList.toggle('is-toggled-on', !this.rightDrawerClosed);
+    this.saveData(this.settings);
+  }
+
+  syncFluidChrome() {
+    if (this.settings.enableFluidChrome) {
+      if (!this._drawerWarmReady) {
+        this.leftDrawerClosed =
+          typeof this.settings.leftDrawerClosed === 'boolean'
+            ? this.settings.leftDrawerClosed
+            : Boolean(this.app.workspace.leftSplit?.collapsed);
+        this.rightDrawerClosed =
+          typeof this.settings.rightDrawerClosed === 'boolean'
+            ? this.settings.rightDrawerClosed
+            : Boolean(this.app.workspace.rightSplit?.collapsed);
+
+        document.body.classList.toggle('is-apple-left-drawer-closed', this.leftDrawerClosed);
+        document.body.classList.toggle('is-apple-right-drawer-closed', this.rightDrawerClosed);
+
+        // Warm-mount native splits once so GPU drawer toggles never trigger layout reflows
+        this._warmingSplit = true;
+        if (this.app.workspace.leftSplit?.collapsed) this.app.workspace.leftSplit.expand();
+        if (this.app.workspace.rightSplit?.collapsed) this.app.workspace.rightSplit.expand();
+        this._warmingSplit = false;
+        this._drawerWarmReady = true;
+      } else if (!this._warmingSplit) {
+        if (this.app.workspace.leftSplit?.collapsed) {
+          this._warmingSplit = true;
+          this.app.workspace.leftSplit.expand();
+          this._warmingSplit = false;
+          this.setLeftDrawerClosed(true);
+        }
+        if (this.app.workspace.rightSplit?.collapsed) {
+          this._warmingSplit = true;
+          this.app.workspace.rightSplit.expand();
+          this._warmingSplit = false;
+          this.setRightDrawerClosed(true);
+        }
+      }
+
+      if (!this.fluidDock) this.fluidDock = new MagneticLiquidDock(this.app, this);
+      if (!this.explorerCapsule || !this.explorerCapsule.hostSplit?.isConnected) {
+        this.explorerCapsule?.destroy();
+        if (document.querySelector('.workspace-split.mod-left-split')) {
+          this.explorerCapsule = new SidebarCapsuleBar(
+            this.app,
+            '.workspace-split.mod-left-split',
+            'has-apple-exp-capsule',
+            '文件栏工具胶囊'
+          );
+        }
+      } else {
+        this.explorerCapsule.scheduleSync();
+      }
+      if (!this.rightCapsule || !this.rightCapsule.hostSplit?.isConnected) {
+        this.rightCapsule?.destroy();
+        if (document.querySelector('.workspace-split.mod-right-split')) {
+          this.rightCapsule = new SidebarCapsuleBar(
+            this.app,
+            '.workspace-split.mod-right-split',
+            'has-apple-right-capsule',
+            '目录栏工具胶囊'
+          );
+        }
+      } else {
+        this.rightCapsule.scheduleSync();
+      }
+      if (!this.centerTabBar) this.centerTabBar = new CenteredClipTabBar(this.app, this);
+    } else {
+      document.body.classList.remove('is-apple-left-drawer-closed', 'is-apple-right-drawer-closed');
+      this._drawerWarmReady = false;
+      if (this.leftDrawerClosed) this.app.workspace.leftSplit?.collapse();
+      if (this.rightDrawerClosed) this.app.workspace.rightSplit?.collapse();
+      this.fluidDock?.destroy();
+      this.fluidDock = null;
+      this.explorerCapsule?.destroy();
+      this.explorerCapsule = null;
+      this.rightCapsule?.destroy();
+      this.rightCapsule = null;
+      this.centerTabBar?.destroy();
+      this.centerTabBar = null;
+    }
   }
 
   async ensureDilRuntimeLoaded() {
@@ -654,7 +3551,6 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     try {
       return loadDilRuntime(this);
     } catch (_) {
-      // Mobile / non-Node fallback: read via Vault adapter once
       const pluginDir = this.manifest?.dir || '.obsidian/plugins/apple-tree-rail';
       const src = await this.app.vault.adapter.read(`${pluginDir}/dil-render.js`);
       const scope = {};
@@ -664,9 +3560,13 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     }
   }
 
-  /* ------------------------------------------------------------------------
-     Shared-Runtime Lightweight `chatgpt-card` Renderer (Shadow DOM, < 2ms)
-     ------------------------------------------------------------------------ */
+  pruneDetachedWrappers() {
+    if (this.shadowWrappers.size < 40) return;
+    for (const w of [...this.shadowWrappers]) {
+      if (!w.isConnected) this.shadowWrappers.delete(w);
+    }
+  }
+
   renderLightweightCard(source, el, ctx) {
     let payload;
     try {
@@ -694,6 +3594,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       rootEl.id = 'root';
       wrapperEl.appendChild(rootEl);
       shadow.appendChild(wrapperEl);
+      this.pruneDetachedWrappers();
       this.shadowWrappers.add(wrapperEl);
 
       const docProxy = {
@@ -719,9 +3620,15 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         { postMessage: () => {} }
       );
 
-      const patchStyle = document.createElement('style');
-      patchStyle.textContent = SHADOW_PATCH_CSS;
-      shadow.appendChild(patchStyle);
+      // Zero-copy shared Constructable Stylesheet when supported
+      const patchSheet = getSharedPatchSheet();
+      if (patchSheet && Array.isArray(shadow.adoptedStyleSheets)) {
+        shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets, patchSheet];
+      } else {
+        const patchStyle = document.createElement('style');
+        patchStyle.textContent = SHADOW_PATCH_CSS;
+        shadow.appendChild(patchStyle);
+      }
     } catch (err) {
       const fb = payload?.dil?.fallbackMarkdown;
       if (fb) {
@@ -736,19 +3643,20 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     }
   }
 
-  /* ------------------------------------------------------------------------
-     Custom Freeform HTML/SVG/Canvas `ui-card` Shadow DOM Renderer (< 1ms)
-     For `obsidian-note` custom algorithm steppers, simulations & anatomy views
-     ------------------------------------------------------------------------ */
   renderCustomUiCard(source, el, _ctx) {
     try {
       const runtime = loadDilRuntime(this);
       const hostEl = el.createDiv({ cls: 'gpt-dil-card-host' });
       const shadow = hostEl.attachShadow({ mode: 'open' });
 
-      const baseStyle = document.createElement('style');
-      baseStyle.textContent = `${runtime.CARD_CSS}\n${runtime.LIVE_CSS}\n${SHADOW_PATCH_CSS}`;
-      shadow.appendChild(baseStyle);
+      const fullSheet = getSharedFullUiSheet(runtime);
+      if (fullSheet && Array.isArray(shadow.adoptedStyleSheets)) {
+        shadow.adoptedStyleSheets = [fullSheet];
+      } else {
+        const baseStyle = document.createElement('style');
+        baseStyle.textContent = `${runtime.CARD_CSS}\n${runtime.LIVE_CSS}\n${SHADOW_PATCH_CSS}`;
+        shadow.appendChild(baseStyle);
+      }
 
       const wrapperEl = document.createElement('div');
       wrapperEl.className = 'dil-shadow-body';
@@ -760,9 +3668,9 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       rootEl.className = 'dil-root live';
       wrapperEl.appendChild(rootEl);
       shadow.appendChild(wrapperEl);
+      this.pruneDetachedWrappers();
       this.shadowWrappers.add(wrapperEl);
 
-      // Extract `<script>` tags so HTML/SVG/CSS mounts cleanly first, then execute script with `(root, shadow, isDark)`
       const scripts = [];
       const htmlWithoutScripts = source.replace(
         /<script\b[^>]*>([\s\S]*?)<\/script>/gi,
@@ -788,23 +3696,36 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
 
   async saveSettings() {
     await this.saveData(this.settings);
+    this.syncFluidChrome();
     this.syncExplorers();
     await this.syncConversationViews(true);
   }
 
-  /* ------------------------------------------------------------------------
-     Sync `.is-chatgpt-export-view` class on Markdown leaves & extract snippets
-     ------------------------------------------------------------------------ */
+  isPathChatGptFast(sourcePath) {
+    if (!sourcePath) return false;
+    if (sourcePath.startsWith('ChatGPT-Raw/')) return true;
+    const cached = this.chatFileFlagCache.get(sourcePath);
+    if (cached !== undefined) return cached;
+    const file = this.app.vault.getAbstractFileByPath(sourcePath);
+    const flag = Boolean(file && isChatGptFile(this.app, file));
+    this.chatFileFlagCache.set(sourcePath, flag);
+    return flag;
+  }
+
   async syncConversationViews(forceRerender) {
     const leaves = this.app.workspace.getLeavesOfType('markdown');
     for (const leaf of leaves) {
       const view = leaf.view;
       if (!(view instanceof MarkdownView)) continue;
       const file = view.file;
-      const isExport = Boolean(this.settings.enableConversationView && isChatGptFile(this.app, file));
+      const isExport = Boolean(
+        this.settings.enableConversationView && file && this.isPathChatGptFast(file.path)
+      );
       const wasExport = view.containerEl.classList.contains('is-chatgpt-export-view');
 
-      view.containerEl.classList.toggle('is-chatgpt-export-view', isExport);
+      if (isExport !== wasExport) {
+        view.containerEl.classList.toggle('is-chatgpt-export-view', isExport);
+      }
 
       if (isExport && file) {
         await this.ensureQuestionSnippets(file);
@@ -813,7 +3734,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         }
       }
     }
-    this.decorateOutlineItems();
+    this.scheduleOutlineDecorate();
   }
 
   async ensureQuestionSnippets(file) {
@@ -821,7 +3742,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       return this.questionSnippetsCache.get(file.path);
     }
     try {
-      const { userTurns } = getConversationStructure(this.app, file);
+      const { userTurns } = this.getCachedStructure(file);
       if (!userTurns.length) return [];
       const raw = await this.app.vault.cachedRead(file);
       const lines = raw.split(/\r?\n/);
@@ -865,12 +3786,11 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     return data;
   }
 
-  /* ------------------------------------------------------------------------
-     PostProcessor: Transform `## 我` into ChatGPT Bubbles + Thumbnail Gallery
-     ------------------------------------------------------------------------ */
   processConversationBlock(el, ctx) {
     if (!this.settings.enableConversationView) return;
-    // Fast-skip heavy codeblocks (`viz`), tables, and h3-h6 headings without calling getSectionInfo!
+    // O(1) instant exit for all regular non-ChatGPT notes!
+    if (!this.isPathChatGptFast(ctx.sourcePath)) return;
+
     const firstChild = el.firstElementChild;
     if (!firstChild) return;
     const tag = firstChild.tagName;
@@ -879,7 +3799,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     }
 
     const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
-    if (!file || !isChatGptFile(this.app, file)) return;
+    if (!file) return;
 
     const info = ctx.getSectionInfo(el);
     if (!info) return;
@@ -887,7 +3807,6 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     const { fm, firstH1Line, userTurns, assistantHeadings } = this.getCachedStructure(file);
     const lineStart = info.lineStart;
 
-    // 1. Top `# Title` -> Inject clean single-line metadata pill bar underneath
     if (firstH1Line !== null && lineStart === firstH1Line) {
       const h1 = el.querySelector('h1');
       if (h1 && !el.querySelector('.gpt-conv-meta-bar')) {
@@ -949,91 +3868,85 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       return;
     }
 
-    // 2. `## ChatGPT` heading -> Quietly collapse visual heading text
     if (assistantHeadings.has(lineStart)) {
       el.classList.add('gpt-turn-assistant-h2');
       return;
     }
 
-    // 3. Check if this block belongs to any `## 我` user turn range
-    const matchedTurn = userTurns.find(
-      (t) => lineStart >= t.headingLine && lineStart <= t.endLine
-    );
+    const matchedTurn = findUserTurnAtLine(userTurns, lineStart);
 
-    // Also hide `<hr>` right before `## 我` or `## ChatGPT`
-    if (el.querySelector(':scope > hr')) {
+    if (tag === 'HR') {
       const nextIsTurn =
+        matchedTurn ||
         assistantHeadings.has(lineStart + 1) ||
         assistantHeadings.has(lineStart + 2) ||
-        userTurns.some((t) => t.headingLine === lineStart + 1 || t.headingLine === lineStart + 2);
-      if (matchedTurn || nextIsTurn) {
+        findUserTurnAtLine(userTurns, lineStart + 1) ||
+        findUserTurnAtLine(userTurns, lineStart + 2);
+      if (nextIsTurn) {
         el.classList.add('gpt-turn-hr');
         return;
       }
     }
 
-    // Assistant block: collapse internal vision-thinking crop images (`alt="代码运行图表"`) into a neat clickable pill
     if (!matchedTurn) {
-      const p = el.querySelector(':scope > p');
-      if (p && !p.dataset.gptSandboxChecked) {
-        p.dataset.gptSandboxChecked = '1';
-        const sandboxEmbeds = [
-          ...p.querySelectorAll(':scope > .internal-embed[alt="代码运行图表"], :scope > img[alt="代码运行图表"]')
-        ];
-        const hasOtherText = [...p.childNodes].some(
-          (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim().length > 0
+      if (tag === 'P' && !firstChild.dataset.gptSandboxChecked) {
+        firstChild.dataset.gptSandboxChecked = '1';
+        const sandboxEmbeds = firstChild.querySelectorAll(
+          ':scope > .internal-embed[alt="代码运行图表"], :scope > img[alt="代码运行图表"]'
         );
-        if (sandboxEmbeds.length > 0 && !hasOtherText) {
-          p.replaceChildren();
-          for (const emb of sandboxEmbeds) {
-            const pill = document.createElement('span');
-            pill.className = 'gpt-sandbox-img-pill';
-            pill.textContent = '🖼 查看模型读图预览';
-            pill.appendChild(emb); // Keep hidden embed inside so Obsidian resolves its img.src
-            pill.addEventListener('click', (ev) => {
-              ev.preventDefault();
-              ev.stopPropagation();
-              const innerImg = emb.tagName === 'IMG' ? emb : emb.querySelector('img');
-              if (innerImg?.src) this.openLightbox(innerImg.src, '模型读图预览');
-            });
-            p.appendChild(pill);
+        if (sandboxEmbeds.length > 0) {
+          const hasOtherText = [...firstChild.childNodes].some(
+            (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim().length > 0
+          );
+          if (!hasOtherText) {
+            const saved = [...sandboxEmbeds];
+            firstChild.replaceChildren();
+            for (const emb of saved) {
+              const pill = document.createElement('span');
+              pill.className = 'gpt-sandbox-img-pill';
+              pill.textContent = '🖼 查看模型读图预览';
+              pill.appendChild(emb);
+              pill.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const innerImg = emb.tagName === 'IMG' ? emb : emb.querySelector('img');
+                if (innerImg?.src) this.openLightbox(innerImg.src, '模型读图预览');
+              });
+              firstChild.appendChild(pill);
+            }
           }
         }
       }
       return;
     }
 
-    // `## 我` heading itself
-    if (lineStart === matchedTurn.headingLine && el.querySelector('h2')) {
+    if (lineStart === matchedTurn.headingLine && tag === 'H2') {
       el.classList.add('gpt-turn-user-h2');
       if (matchedTurn.turnIndex === 1) el.classList.add('is-first-turn');
       return;
     }
 
-    // User turn content block (`<p>`, `<ul>`, `<pre>`, etc.)
     el.classList.add('gpt-user-turn-block');
     if (matchedTurn.turnIndex === 1 && lineStart <= matchedTurn.headingLine + 3) {
       el.classList.add('is-first-user-block');
     }
 
-    const p = el.querySelector(':scope > p');
-    if (p && !p.dataset.gptBubbleProcessed) {
-      p.dataset.gptBubbleProcessed = '1';
+    if (tag === 'P' && !firstChild.dataset.gptBubbleProcessed) {
+      firstChild.dataset.gptBubbleProcessed = '1';
 
-      const embeds = [...p.querySelectorAll(':scope > .internal-embed, :scope > img')];
+      const embeds = [];
       const otherNodes = [];
-
-      for (const node of [...p.childNodes]) {
+      for (const node of [...firstChild.childNodes]) {
         if (
           node instanceof HTMLElement &&
           (node.classList.contains('internal-embed') || node.tagName === 'IMG')
         ) {
-          continue;
+          embeds.push(node);
+        } else {
+          otherNodes.push(node);
         }
-        otherNodes.push(node);
       }
 
-      // Trim leading/trailing `<br>` and empty whitespace around text
       while (
         otherNodes.length &&
         ((otherNodes[0].nodeType === Node.TEXT_NODE && !otherNodes[0].textContent.trim()) ||
@@ -1050,101 +3963,189 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         otherNodes.pop();
       }
 
-      p.replaceChildren();
+      firstChild.replaceChildren();
 
       if (embeds.length) {
         const gallery = document.createElement('span');
         gallery.className = 'gpt-user-attachments';
-        for (const emb of embeds) {
-          gallery.appendChild(emb);
-        }
-        p.appendChild(gallery);
+        for (const emb of embeds) gallery.appendChild(emb);
+        firstChild.appendChild(gallery);
       }
 
       if (otherNodes.length) {
         const bubble = document.createElement('span');
         bubble.className = 'gpt-user-bubble';
         for (const n of otherNodes) bubble.appendChild(n);
-        p.appendChild(bubble);
+        firstChild.appendChild(bubble);
       }
-    } else if (!p && !el.classList.contains('gpt-user-bubble')) {
-      // Lists / codeblocks sent by user
-      const inner = el.firstElementChild;
-      if (inner && !inner.classList.contains('gpt-user-bubble')) {
-        inner.classList.add('gpt-user-bubble');
+    } else if (tag !== 'P' && !el.classList.contains('gpt-user-bubble')) {
+      if (!firstChild.classList.contains('gpt-user-bubble')) {
+        firstChild.classList.add('gpt-user-bubble');
       }
     }
   }
 
-  /* ------------------------------------------------------------------------
-     Outline Panel Purification: Replace bare `我` with actual question summary!
-     ------------------------------------------------------------------------ */
   observeOutlinePanel() {
     const outlineLeaf = this.app.workspace.getLeavesOfType('outline')[0];
     const container = outlineLeaf?.view?.containerEl?.querySelector('.view-content');
-    if (!container || this.observedOutlineEl === container) return;
+    if (!container) {
+      this.outlineRail?.destroy();
+      this.outlineRail = null;
+      return;
+    }
+
+    if (this.settings.enableTreeRail) {
+      if (!this.outlineRail || this.outlineRail.container !== container || !container.isConnected) {
+        this.outlineRail?.destroy();
+        this.outlineRail = new OutlineRailController(this.app, container);
+      }
+    } else if (this.outlineRail) {
+      this.outlineRail.destroy();
+      this.outlineRail = null;
+    }
+
+    if (this.observedOutlineEl === container) return;
 
     this.outlineObserver?.disconnect();
     this.observedOutlineEl = container;
-    this.outlineObserver = new MutationObserver(() => {
-      this.decorateOutlineItems();
+    this.outlineObserver = new MutationObserver((mutations) => {
+      if (this._mutatingOutline) return;
+      for (const m of mutations) {
+        if (
+          this.outlineRail &&
+          (m.target === this.outlineRail.svg ||
+            this.outlineRail.svg?.contains(m.target) ||
+            m.target === this.outlineRail.hitStrip)
+        ) {
+          continue;
+        }
+        if (
+          m.type === 'attributes' &&
+          m.attributeName === 'class' &&
+          m.target instanceof HTMLElement &&
+          m.target.classList.contains('tree-item-self')
+        ) {
+          continue;
+        }
+        this.scheduleOutlineDecorate();
+        break;
+      }
     });
     this.outlineObserver.observe(container, { childList: true, subtree: true });
-    this.decorateOutlineItems();
+    this.scheduleOutlineDecorate();
+  }
+
+  scheduleOutlineDecorate() {
+    if (this._outlineQueued) return;
+    this._outlineQueued = true;
+    requestAnimationFrame(() => {
+      this._outlineQueued = false;
+      if (!this._unloaded) {
+        this.decorateOutlineItems();
+        this.outlineRail?.scheduleLayout();
+      }
+    });
   }
 
   decorateOutlineItems() {
-    const activeFile = this.app.workspace.getActiveFile();
     const outlineLeaf = this.app.workspace.getLeavesOfType('outline')[0];
     const container = outlineLeaf?.view?.containerEl?.querySelector('.view-content');
     if (!container) return;
 
-    const isExport = Boolean(this.settings.enableConversationView && isChatGptFile(this.app, activeFile));
-    const snippets = activeFile ? this.questionSnippetsCache.get(activeFile.path) || [] : [];
+    const targetFile =
+      outlineLeaf?.view?.file ||
+      this.centerTabBar?.currentMainLeaf?.view?.file ||
+      this.app.workspace.getActiveFile();
+    const isExport = Boolean(
+      this.settings.enableConversationView && targetFile && this.isPathChatGptFast(targetFile.path)
+    );
 
-    let userIdx = 0;
-    const items = container.querySelectorAll('.tree-item-self');
-    for (const item of items) {
-      const inner = item.querySelector('.tree-item-inner');
-      if (!inner) continue;
-
-      const rawLabel = item.dataset.gptOrigLabel || inner.textContent.trim();
-
-      if (!isExport) {
-        if (item.dataset.gptOrigLabel) {
-          inner.textContent = item.dataset.gptOrigLabel;
-          delete item.dataset.gptOrigLabel;
-          item.classList.remove('gpt-outline-user-item', 'gpt-outline-assistant-item');
+    if (!isExport && !this._outlineWasDecorated) {
+      // Still attach full hover tooltips for single-line truncated headings on normal notes
+      const items = container.querySelectorAll('.tree-item-self');
+      for (const item of items) {
+        if (!item.title) {
+          const t = item.querySelector('.tree-item-inner')?.textContent?.trim();
+          if (t) item.title = t;
         }
-        continue;
       }
+      return;
+    }
 
-      if (rawLabel === '我' || rawLabel === 'You' || rawLabel === 'User') {
-        item.dataset.gptOrigLabel = rawLabel;
-        item.classList.add('gpt-outline-user-item');
-        const qText = snippets[userIdx] || `提问 ${userIdx + 1}`;
-        const turnNo = userIdx + 1;
-        userIdx++;
+    this._mutatingOutline = true;
+    try {
+      const snippets = targetFile ? this.questionSnippetsCache.get(targetFile.path) || [] : [];
+      const h1Heading =
+        isExport && targetFile
+          ? this.app.metadataCache.getFileCache(targetFile)?.headings?.find((h) => h.level === 1)?.heading?.trim()
+          : null;
 
-        if (inner.dataset.gptRenderedQ !== `${turnNo}:${qText}`) {
-          inner.dataset.gptRenderedQ = `${turnNo}:${qText}`;
-          inner.replaceChildren();
-          const badge = document.createElement('span');
-          badge.className = 'gpt-outline-q-badge';
-          badge.textContent = `Q${turnNo}`;
-          inner.appendChild(badge);
-          inner.appendChild(document.createTextNode(qText));
+      let userIdx = 0;
+      let checkedFirst = false;
+      const items = container.querySelectorAll('.tree-item-self');
+
+      for (const item of items) {
+        const inner = item.querySelector('.tree-item-inner');
+        if (!inner) continue;
+
+        if (!isExport) {
+          if (item.dataset.gptOrigLabel) {
+            inner.textContent = item.dataset.gptOrigLabel;
+            delete item.dataset.gptOrigLabel;
+            delete inner.dataset.gptRenderedQ;
+          }
+          item.classList.remove(
+            'gpt-outline-user-item',
+            'gpt-outline-assistant-item',
+            'gpt-outline-root-h1'
+          );
+          const t = inner.textContent.trim();
+          if (t) item.title = t;
+          continue;
         }
-      } else if (rawLabel === 'ChatGPT' || rawLabel === 'Assistant') {
-        item.dataset.gptOrigLabel = rawLabel;
-        item.classList.add('gpt-outline-assistant-item');
+
+        const rawLabel = item.dataset.gptOrigLabel || inner.textContent.trim();
+
+        // Hide redundant top-level H1 row when already shown in the centered top tab pill
+        if (!checkedFirst) {
+          checkedFirst = true;
+          if (h1Heading && rawLabel === h1Heading) {
+            item.dataset.gptOrigLabel = rawLabel;
+            item.classList.add('gpt-outline-root-h1');
+            continue;
+          }
+        }
+
+        if (rawLabel === '我' || rawLabel === 'You' || rawLabel === 'User') {
+          item.dataset.gptOrigLabel = rawLabel;
+          item.classList.add('gpt-outline-user-item');
+          const qText = snippets[userIdx] || `提问 ${userIdx + 1}`;
+          const turnNo = userIdx + 1;
+          userIdx++;
+          item.title = `Q${turnNo} · ${qText}`;
+
+          if (inner.dataset.gptRenderedQ !== `${turnNo}:${qText}`) {
+            inner.dataset.gptRenderedQ = `${turnNo}:${qText}`;
+            inner.replaceChildren();
+            const badge = document.createElement('span');
+            badge.className = 'gpt-outline-q-badge';
+            badge.textContent = `Q${turnNo}`;
+            inner.appendChild(badge);
+            inner.appendChild(document.createTextNode(qText));
+          }
+        } else if (rawLabel === 'ChatGPT' || rawLabel === 'Assistant') {
+          item.dataset.gptOrigLabel = rawLabel;
+          item.classList.add('gpt-outline-assistant-item');
+        } else {
+          item.title = rawLabel;
+        }
       }
+      this._outlineWasDecorated = isExport;
+    } finally {
+      this._mutatingOutline = false;
     }
   }
 
-  /* ------------------------------------------------------------------------
-     High-Res Zoomable Lightbox for Textbook Photos & Diagrams
-     ------------------------------------------------------------------------ */
   openLightbox(src, alt) {
     if (!src) return;
     const overlay = document.createElement('div');
@@ -1157,9 +4158,14 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     let scale = 1;
     let tx = 0;
     let ty = 0;
+    let lbRaf = null;
 
-    const applyTransform = () => {
-      img.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    const scheduleTransform = () => {
+      if (lbRaf !== null) return;
+      lbRaf = requestAnimationFrame(() => {
+        lbRaf = null;
+        img.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+      });
     };
 
     overlay.addEventListener(
@@ -1172,7 +4178,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
           tx = 0;
           ty = 0;
         }
-        applyTransform();
+        scheduleTransform();
       },
       { passive: false }
     );
@@ -1194,7 +4200,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       if (!dragging) return;
       tx = e.clientX - startX;
       ty = e.clientY - startY;
-      applyTransform();
+      scheduleTransform();
     });
 
     img.addEventListener('pointerup', (e) => {
@@ -1212,6 +4218,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     hint.textContent = '滚轮缩放 · 拖拽平移 · 点击空白处或按 Esc 关闭';
 
     const close = () => {
+      if (lbRaf !== null) cancelAnimationFrame(lbRaf);
       overlay.remove();
       document.removeEventListener('keydown', onKey);
     };
@@ -1228,10 +4235,8 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     document.body.appendChild(overlay);
   }
 
-  /* ------------------------------------------------------------------------
-     Sync Left Tree Rail Controllers
-     ------------------------------------------------------------------------ */
   syncExplorers() {
+    this.observeOutlinePanel();
     if (!this.settings.enableTreeRail) {
       for (const ctrl of this.controllers.values()) ctrl.destroy();
       this.controllers.clear();
@@ -1260,11 +4265,27 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
   }
 
   onunload() {
+    this._unloaded = true;
     document.removeEventListener('click', this.onDocClick, true);
     this.outlineObserver?.disconnect();
+    this.cardHydrationObserver?.disconnect();
     document.querySelectorAll('.gpt-image-lightbox').forEach((el) => el.remove());
 
-    // Clean up view classes
+    document.body.classList.remove('is-apple-left-drawer-closed', 'is-apple-right-drawer-closed');
+    if (this.leftDrawerClosed) this.app.workspace.leftSplit?.collapse();
+    if (this.rightDrawerClosed) this.app.workspace.rightSplit?.collapse();
+
+    this.fluidDock?.destroy();
+    this.fluidDock = null;
+    this.explorerCapsule?.destroy();
+    this.explorerCapsule = null;
+    this.rightCapsule?.destroy();
+    this.rightCapsule = null;
+    this.outlineRail?.destroy();
+    this.outlineRail = null;
+    this.centerTabBar?.destroy();
+    this.centerTabBar = null;
+
     for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
       leaf.view?.containerEl?.classList.remove('is-chatgpt-export-view', 'show-raw-props');
       leaf.view?.previewMode?.rerender(true);
@@ -1286,8 +4307,18 @@ class CompanionSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     new Setting(containerEl)
+      .setName('Fluid SVG docks & composited centered tab bar')
+      .setDesc('Enable physics-driven SVG surface-tension left/explorer docks and dual-layer clip-path centered tabs.')
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.enableFluidChrome).onChange(async (value) => {
+          this.plugin.settings.enableFluidChrome = value;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
       .setName('Render interactive cards (chatgpt-card / ui-card)')
-      .setDesc('Render exported ChatGPT Intelligent UI cards in zero-iframe Shadow DOM with shared runtime.')
+      .setDesc('Render exported ChatGPT Intelligent UI cards in zero-iframe Shadow DOM with lazy hydration & shared CSSOM.')
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.enableCardRenderer).onChange(async (value) => {
           this.plugin.settings.enableCardRenderer = value;
@@ -1307,7 +4338,7 @@ class CompanionSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('File Explorer SVG tree rail & spring orb')
-      .setDesc('Draw precision CAD-aligned tree connectors, Gaussian wave ticks, and a draggable spring-physics active indicator.')
+      .setDesc('Draw precision single-path tree connectors, zero-reflow Gaussian wave ticks, and a spring-physics active indicator.')
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.enableTreeRail).onChange(async (value) => {
           this.plugin.settings.enableTreeRail = value;
@@ -1316,4 +4347,3 @@ class CompanionSettingTab extends PluginSettingTab {
       );
   }
 }
-

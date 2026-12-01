@@ -319,45 +319,118 @@ body {
   background-color: var(--background-primary);
 }
 
-/* Left Ribbon: Hidden at rest so the clean tree rail sits right along the left margin;
-   glides in only when pointer touches the very far-left 14px edge */
-.workspace-ribbon.mod-primary,
-.workspace-ribbon.mod-left {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 14px;
-  z-index: 36;
-  background-color: transparent !important;
-  border-right: none !important;
-  opacity: 0;
-  overflow: hidden;
-  transition: width 180ms var(--apple-ease), opacity 200ms var(--apple-ease);
-}
-
-.workspace-ribbon.mod-primary::before,
-.workspace-ribbon.mod-left::before {
-  display: none !important;
-}
-
-.workspace-ribbon.mod-primary:hover,
-.workspace-ribbon.mod-left:hover {
-  width: 42px;
-  opacity: 1;
+/* Fallback Ribbon styling when companion plugin's Fluid SVG Dock is disabled */
+body:not(.has-apple-fluid-dock) .workspace-ribbon.mod-primary,
+body:not(.has-apple-fluid-dock) .workspace-ribbon.mod-left {
+  position: absolute !important;
+  left: 14px !important;
+  top: 50% !important;
+  bottom: auto !important;
+  height: auto !important;
+  width: 42px !important;
+  padding: 7px 5px !important;
+  border-radius: 999px !important;
+  z-index: 45;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
   background-color: var(--gpt-drawer-bg) !important;
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--gpt-border) !important;
   box-shadow: var(--shadow-s);
+  transform: translateY(-50%);
 }
 
-/* Left File Explorer Split: Frameless, transparent, embedded into left whitespace */
+/* Clean layout & micro-interactions for icons inside the Floating Pill Dock */
+.workspace-ribbon .sidebar-toggle-button {
+  position: relative;
+  opacity: 1 !important;
+  padding: 0 0 6px 0 !important;
+  margin: 0 0 3px 0 !important;
+  border-bottom: none !important;
+  width: 32px;
+  display: flex;
+  justify-content: center;
+}
+
+.workspace-ribbon .sidebar-toggle-button::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 1px;
+  background-color: var(--gpt-border-strong);
+  opacity: 0.7;
+  border-radius: 1px;
+}
+
+.workspace-ribbon .side-dock-actions,
+.workspace-ribbon .side-dock-settings {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.workspace-ribbon .side-dock-settings:not(:empty) {
+  position: relative;
+  margin-top: 3px !important;
+  padding-top: 6px !important;
+}
+
+.workspace-ribbon .side-dock-settings:not(:empty)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 1px;
+  background-color: var(--gpt-border-strong);
+  opacity: 0.7;
+  border-radius: 1px;
+}
+
+.workspace-ribbon .side-dock-settings:empty {
+  display: none;
+}
+
+.workspace-ribbon .clickable-icon {
+  width: 32px;
+  height: 32px;
+  padding: 6px !important;
+  border-radius: 999px !important;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    transform 140ms var(--apple-ease);
+}
+
+.workspace-ribbon .clickable-icon:hover {
+  background-color: var(--gpt-hover);
+  color: var(--text-normal);
+  transform: scale(1.07);
+}
+
+.workspace-ribbon .clickable-icon:active {
+  transform: scale(0.92);
+}
+
+/* Left File Explorer Split: Frameless, transparent, sits cleanly beside the Pill Dock */
 body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split:not(.is-sidedock-collapsed) {
   position: absolute;
-  left: 20px;
+  left: 66px;
   top: 48px;
   bottom: 24px;
-  width: 244px !important;
+  width: 262px !important;
   z-index: 25;
   background-color: transparent !important;
   border: none !important;
@@ -480,23 +553,16 @@ body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split > .workspace-lea
   opacity: 0.85;
 }
 
-/* On narrow windows (< 1180px), auto-collapse left rail to edge hover so centered prose is never covered */
-@media (max-width: 1180px) {
+/* On narrower windows (< 1320px), float left file tree as a glass sheet so centered prose is never covered */
+@media (max-width: 1320px) {
   body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split:not(.is-sidedock-collapsed) {
-    opacity: 0;
-    pointer-events: none;
     background-color: var(--gpt-drawer-bg) !important;
     backdrop-filter: blur(24px) saturate(180%);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
-    border-radius: 14px;
+    border-radius: 16px;
+    border: 1px solid var(--gpt-border) !important;
     padding: 8px;
-    box-shadow: var(--shadow-drawer);
-    transition: opacity 200ms var(--apple-ease);
-  }
-  body:not(.gpt-pin-left-sidebar) .workspace-ribbon.mod-primary:hover + .workspace-split.mod-left-split:not(.is-sidedock-collapsed),
-  body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split:not(.is-sidedock-collapsed):hover {
-    opacity: 1;
-    pointer-events: auto;
+    box-shadow: var(--shadow-drawer) !important;
   }
 }
 
@@ -507,10 +573,10 @@ body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split > .workspace-lea
 
 body:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split:not(.is-sidedock-collapsed) {
   position: absolute;
-  right: 28px;
-  top: 76px;
-  bottom: 32px;
-  width: 236px !important;
+  right: 22px;
+  top: 48px;
+  bottom: 24px;
+  width: 254px !important;
   z-index: 20;
   background-color: transparent !important;
   border: none !important;
@@ -580,10 +646,8 @@ body:not(.gpt-pin-right-sidebar) .mod-right-split .nav-header {
   background-color: transparent !important;
 }
 
-.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.is-active,
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-inner:hover {
   color: var(--text-normal);
-  font-weight: 500;
 }
 
 /* Hide tree chevrons & indentation lines in Floating TOC unless hovered */
@@ -616,37 +680,91 @@ body:not(.gpt-pin-right-sidebar) .mod-right-split .nav-header {
 }
 
 /* ==========================================================================
-   3. Quiet Chromeless Top Bar, Breadcrumbs & Status Bar
+   3. Centered Segmented Pill Top Tab Bar, Overlay Breadcrumbs & Status Bar
    ========================================================================== */
 
-/* Top Tab Bar: No full-width divider line; whispers at rest, crisp on hover */
+/* Top Tab Bar: Symmetrical flex spacers center the tab pills on the exact window axis
+   while keeping both left and right empty areas draggable for window movement! */
 .mod-root .workspace-tab-header-container {
+  position: relative;
+  display: flex !important;
+  align-items: center !important;
   background-color: var(--background-primary) !important;
   border-bottom: none !important;
-  padding: 6px 14px;
-  height: 40px;
+  padding: 6px 16px !important;
+  height: 44px;
   --tab-divider-color: transparent;
 }
 
-.mod-root .workspace-tab-header-container-inner,
-.mod-root .workspace-tab-header-new-tab,
-.mod-root .workspace-tab-header-tab-list,
-.sidebar-toggle-button {
-  opacity: 0.22;
-  transition: opacity 220ms var(--apple-ease);
+/* Preserve safe clearance for Windows min/max/close buttons in split-pane fallback mode */
+body.mod-windows:not(.has-apple-center-tabs) .mod-root .workspace-tabs.mod-top-right-space .workspace-tab-header-container {
+  padding-right: 148px !important;
 }
 
-.mod-root .workspace-tab-header-container:hover .workspace-tab-header-container-inner,
-.mod-root .workspace-tab-header-container:hover .workspace-tab-header-new-tab,
-.mod-root .workspace-tab-header-container:hover .workspace-tab-header-tab-list,
-.mod-root .workspace-tab-header-container:hover .sidebar-toggle-button {
+/* Fallback symmetric spring when companion plugin's Dual-Layer Clip Tab Bar is disabled */
+body:not(.has-apple-center-tabs) .mod-root .workspace-tab-header-container::before {
+  content: "" !important;
+  position: static !important;
+  display: block !important;
+  width: auto !important;
+  min-width: 0 !important;
+  flex: 1 1 0% !important;
+  height: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  -webkit-app-region: drag;
+}
+
+.mod-root .workspace-tab-header-spacer {
+  position: static !important;
+  display: block !important;
+  width: auto !important;
+  min-width: 0 !important;
+  flex: 1 1 0% !important;
+  height: 100% !important;
+}
+
+/* Segmented Pill Track around centered tabs */
+.mod-root .workspace-tab-header-container-inner {
+  flex: 0 1 auto;
+  max-width: calc(100vw - 340px);
+  background-color: var(--gpt-surface);
+  border: 1px solid var(--gpt-border-subtle);
+  border-radius: 999px;
+  padding: 3px !important;
+  margin: 0 !important;
+  gap: 2px;
+  align-items: center;
+  -webkit-app-region: no-drag;
+  opacity: 0.92;
+  transition: opacity 200ms var(--apple-ease), box-shadow 200ms ease;
+}
+
+/* Single-tab refinement: clean single capsule without double-nested ring */
+.mod-root .workspace-tab-header-container-inner:has(> .workspace-tab-header:only-of-type) {
+  padding: 0 !important;
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.mod-root .workspace-tab-header-container-inner:has(> .workspace-tab-header:only-of-type) .workspace-tab-header.is-active .workspace-tab-header-inner {
+  background-color: var(--gpt-surface) !important;
+  border: 1px solid var(--gpt-border-subtle);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+.mod-root .workspace-tab-header-container:hover .workspace-tab-header-container-inner {
   opacity: 1;
 }
 
 .mod-root .workspace-tab-header {
-  border-radius: 8px !important;
-  padding: 0 3px;
-  margin: 0 2px;
+  width: auto !important;
+  flex: 0 1 auto !important;
+  min-width: 104px;
+  max-width: 210px;
+  border-radius: 999px !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }
 
 .mod-root .workspace-tab-header::before,
@@ -656,28 +774,159 @@ body:not(.gpt-pin-right-sidebar) .mod-right-split .nav-header {
 }
 
 .mod-root .workspace-tab-header-inner {
-  border-radius: 7px;
-  padding: 4px 10px;
+  position: relative;
+  border-radius: 999px !important;
+  padding: 5px 26px !important;
   font-size: 12.5px;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
 
 .mod-root .workspace-tab-header.is-active .workspace-tab-header-inner {
-  background-color: var(--tab-background-active);
+  background-color: var(--background-primary) !important;
+  color: var(--text-normal) !important;
   font-weight: 500;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 0.5px var(--gpt-border-subtle);
 }
 
-/* Note View Header (Breadcrumbs & Mode Toggle): Invisible at rest, reveals on hover */
-.workspace-leaf-content[data-type="markdown"] .view-header {
-  background-color: transparent !important;
-  border-bottom: none !important;
-  height: 36px;
-  padding: 0 20px;
+.theme-dark .mod-root .workspace-tab-header.is-active .workspace-tab-header-inner {
+  background-color: #2c2c31 !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.mod-root .workspace-tab-header-inner-title {
+  text-align: center;
+  flex: 0 1 auto;
+}
+
+/* Absolute close `×` vertically centered on the right; hidden at rest, reveals on tab hover */
+.mod-root .workspace-tab-header .workspace-tab-header-inner-close-button {
+  position: absolute !important;
+  right: 7px !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  margin: auto 0 !important;
+  transform: none !important;
+  opacity: 0 !important;
+  width: 16px !important;
+  height: 16px !important;
+  padding: 2px !important;
+  border-radius: 999px !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.mod-root .workspace-tab-header:hover .workspace-tab-header-inner-close-button {
+  opacity: 0.72 !important;
+}
+
+.mod-root .workspace-tab-header .workspace-tab-header-inner-close-button:hover {
+  opacity: 1 !important;
+  background-color: var(--gpt-hover) !important;
+}
+
+/* `+` New Tab sits right beside the centered pill with zero net width impact on symmetry */
+.mod-root .workspace-tab-header-new-tab {
+  flex: 0 0 auto;
+  width: 26px;
+  margin-left: 6px !important;
+  margin-right: -32px !important;
+  z-index: 3;
+  -webkit-app-region: no-drag;
+  opacity: 0;
+  transition: opacity 180ms var(--apple-ease);
+}
+
+.mod-root .workspace-tab-header-container:hover .workspace-tab-header-new-tab {
+  opacity: 0.75;
+}
+
+.mod-root .workspace-tab-header-new-tab .clickable-icon {
+  border-radius: 999px;
+  padding: 5px;
+}
+
+/* Float auxiliary right icons out of flex flow so they never push centered tabs off-axis */
+.mod-root .workspace-tab-header-tab-list,
+.mod-root > .workspace-tabs > .workspace-tab-header-container > .sidebar-toggle-button.mod-right {
+  position: absolute;
+  right: 148px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  z-index: 3;
+  -webkit-app-region: no-drag;
+  transition: opacity 180ms var(--apple-ease);
+}
+
+.mod-root .workspace-tab-header-tab-list {
+  right: 180px;
+}
+
+.mod-root .workspace-tab-header-container:hover .workspace-tab-header-tab-list,
+.mod-root .workspace-tab-header-container:hover .sidebar-toggle-button.mod-right {
+  opacity: 0.7;
+}
+
+/* Note View Header: Fallback floating capsule when companion plugin's top chrome is disabled */
+.mod-root .workspace-leaf-content {
+  position: relative;
+}
+
+body:not(.has-apple-center-tabs) .mod-root .workspace-leaf-content > .view-header {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(680px, calc(100% - 48px));
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background-color: var(--gpt-drawer-bg) !important;
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--gpt-border) !important;
+  box-shadow: var(--shadow-s);
+  z-index: 22;
   opacity: 0;
   transition: opacity 200ms var(--apple-ease);
 }
 
-.workspace-leaf-content[data-type="markdown"] .view-header:hover {
+body.is-split-pane-mode .mod-root .workspace-leaf-content > .view-header {
+  opacity: 0.85;
+}
+
+body:not(.has-apple-center-tabs) .mod-root .workspace-leaf-content > .view-header:hover {
   opacity: 1;
+}
+
+.workspace-leaf-content[data-type="markdown"] .view-content {
+  padding-top: 0 !important;
+}
+
+/* Gentle 22px top-edge scroll fade so scrolled lines melt cleanly into the top margin */
+.workspace-leaf-content[data-type="markdown"] .markdown-preview-view,
+.workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-scroller {
+  scroll-padding-top: 28px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    rgba(0, 0, 0, 0.32) 9px,
+    #000 22px,
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    rgba(0, 0, 0, 0.32) 9px,
+    #000 22px,
+    #000 100%
+  );
 }
 
 .view-header-title-container {
@@ -834,12 +1083,20 @@ body:not(.gpt-pin-right-sidebar) .mod-right-split .nav-header {
 
 /* Metadata / Properties Panel */
 .metadata-container {
-  background-color: transparent;
+  background-color: var(--gpt-surface);
   border: 1px solid var(--gpt-border-subtle);
-  border-radius: 12px;
-  padding: 8px 14px;
-  margin-bottom: 1.6em;
+  border-radius: 14px;
+  padding: 10px 16px;
+  margin-bottom: 1.5em;
   font-size: 13px;
+}
+
+.theme-light .metadata-container {
+  background-color: rgba(245, 245, 247, 0.55);
+}
+
+.theme-dark .metadata-container {
+  background-color: rgba(33, 33, 36, 0.55);
 }
 
 /* ChatGPT Borderless-Vertical Minimal Tables */
@@ -994,27 +1251,33 @@ body:not(.gpt-pin-right-sidebar) .mod-right-split .nav-header {
   border-radius: 8px;
 }
 
-/* Ultra-subtle Scrollbars (invisible until scrolling/hovering) */
+/* Ultra-subtle Scrollbars (overrides Obsidian's `body.styled-scrollbars` thick grey bar) */
+body.styled-scrollbars ::-webkit-scrollbar,
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px !important;
+  height: 5px !important;
 }
 
+body.styled-scrollbars ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: transparent !important;
 }
 
+body.styled-scrollbars ::-webkit-scrollbar-thumb,
 ::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  border-radius: 999px;
+  background-color: transparent !important;
+  border-radius: 999px !important;
+  border: none !important;
 }
 
+body.styled-scrollbars *:hover::-webkit-scrollbar-thumb,
 *:hover::-webkit-scrollbar-thumb {
-  background-color: var(--scrollbar-thumb-bg);
+  background-color: var(--scrollbar-thumb-bg) !important;
 }
 
+body.styled-scrollbars ::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--scrollbar-active-thumb-bg);
+  background-color: var(--scrollbar-active-thumb-bg) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

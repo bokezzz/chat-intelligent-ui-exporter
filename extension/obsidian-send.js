@@ -542,7 +542,7 @@
             } else {
               await deleteSyncFolder(folder, {subfolder: delSub, folderName: moveFolder});
               const scan = await scanSyncRoot(folder, scanBase);
-              await persistScanResult(scan, false, {removeCid: delCid});
+              await persistScanResult(scan, false, {removeCid: delCid, pruneMissing: true});
             }
             say(t('status.syncDeleted'));
             setTimeout(() => win.close(), 150);
@@ -588,7 +588,7 @@
         if (perm === 'granted') {
           try {
             const scan = await scanSyncRoot(folder, scanBase);
-            await persistScanResult(scan, true);
+            await persistScanResult(scan, true, {pruneMissing: true});
             say(t('status.syncScanned', scan.categories.length));
             setTimeout(() => win.close(), 150);
           } catch (e) {say(t('obs.writeFailed', e?.message || e), true);front();}

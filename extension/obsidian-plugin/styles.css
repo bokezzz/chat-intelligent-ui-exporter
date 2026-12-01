@@ -1,7 +1,1019 @@
 /* ==========================================================================
-   Part 1: Precision SVG Tree Rail & Draggable Spring Orb
+   Optical Material Tokens (Light & Dark) for SVG Hulls & Dual-Layer Clip Tabs
+   ========================================================================== */
+body {
+  --apple-dock-fill: rgba(245, 245, 247, 0.86);
+  --apple-dock-spot: rgba(0, 0, 0, 0.065);
+  --apple-rim-hi: rgba(0, 0, 0, 0.13);
+  --apple-rim-mid: rgba(0, 0, 0, 0.065);
+  --apple-rim-lo: rgba(0, 0, 0, 0.045);
+  --apple-tabs-track-fill: rgba(244, 244, 246, 0.92);
+  --apple-tabs-active-bg: #ffffff;
+  --apple-tabs-active-shadow: 0 1.5px 4px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.07);
+  --apple-tabs-ghost-bg: rgba(0, 0, 0, 0.042);
+  --apple-tabs-muted-fg: #6e6e73;
+  --apple-tabs-active-fg: #111113;
+  --apple-tooltip-bg: rgba(28, 28, 30, 0.92);
+  --apple-tooltip-fg: #ffffff;
+}
+
+body.theme-dark {
+  --apple-dock-fill: rgba(34, 34, 38, 0.88);
+  --apple-dock-spot: rgba(255, 255, 255, 0.1);
+  --apple-rim-hi: rgba(255, 255, 255, 0.2);
+  --apple-rim-mid: rgba(255, 255, 255, 0.09);
+  --apple-rim-lo: rgba(255, 255, 255, 0.05);
+  --apple-tabs-track-fill: rgba(33, 33, 37, 0.92);
+  --apple-tabs-active-bg: #2e2e33;
+  --apple-tabs-active-shadow: 0 2px 6px rgba(0, 0, 0, 0.42), 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+  --apple-tabs-ghost-bg: rgba(255, 255, 255, 0.055);
+  --apple-tabs-muted-fg: #8e8e93;
+  --apple-tabs-active-fg: #f5f5f7;
+  --apple-tooltip-bg: rgba(44, 44, 48, 0.95);
+  --apple-tooltip-fg: #f5f5f7;
+}
+
+/* ==========================================================================
+   Engine 1: MagneticLiquidDock (Parametric SVG Hull + Spring Array)
+   ========================================================================== */
+body.has-apple-fluid-dock .workspace-ribbon.mod-primary,
+body.has-apple-fluid-dock .workspace-ribbon.mod-left {
+  position: absolute !important;
+  left: -9999px !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+}
+
+.apple-rim-stop-hi {
+  stop-color: var(--apple-rim-hi);
+}
+
+.apple-rim-stop-mid {
+  stop-color: var(--apple-rim-mid);
+}
+
+.apple-rim-stop-lo {
+  stop-color: var(--apple-rim-lo);
+}
+
+.apple-fluid-dock {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  padding: 6px 0;
+  z-index: 48;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  user-select: none;
+  contain: layout style;
+  -webkit-app-region: no-drag;
+}
+
+body.theme-dark .apple-dock-fe-shadow {
+  flood-opacity: 0.42;
+}
+
+.apple-dock-svg {
+  position: absolute;
+  left: -20px;
+  top: -20px;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 0;
+}
+
+.apple-dock-hull-fill {
+  fill: var(--apple-dock-fill);
+}
+
+.apple-dock-hull-rim {
+  fill: none;
+  stroke-width: 1px;
+}
+
+.apple-dock-spotlight {
+  fill: var(--apple-dock-spot);
+}
+
+.apple-dock-items {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+}
+
+.apple-dock-divider {
+  width: 15px;
+  height: 1px;
+  margin: 3px 0;
+  border-radius: 1px;
+  background-color: var(--apple-rim-hi);
+  opacity: 0.72;
+}
+
+.apple-dock-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--apple-tabs-muted-fg);
+  cursor: pointer;
+  will-change: transform;
+  transition: color 140ms ease;
+}
+
+.apple-dock-btn:hover,
+.apple-dock-btn.is-toggled-on {
+  color: var(--apple-tabs-active-fg);
+}
+
+.apple-dock-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.apple-dock-icon svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75px;
+}
+
+/* Origin-aware spring-tracked floating label pill */
+.apple-dock-tooltip {
+  position: absolute;
+  left: 52px;
+  top: 0;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background-color: var(--apple-tooltip-bg);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  color: var(--apple-tooltip-fg);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 26px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: left center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  transition: opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  z-index: 60;
+}
+
+.apple-dock-tooltip.is-visible {
+  opacity: 1;
+}
+
+.apple-dock-tooltip-text {
+  display: inline-block;
+  transition: filter 110ms ease, opacity 110ms ease;
+}
+
+.apple-dock-tooltip-text.is-blurring {
+  filter: blur(1.6px);
+  opacity: 0.78;
+}
+
+/* ==========================================================================
+   Engine 1B: ExplorerCapsuleBar (Horizontal Sibling Capsule atop File Tree)
+   ========================================================================== */
+/* Hide scattered 2-row native headers on BOTH Left & Right sidebars while preserving `.search-input-container` */
+body.has-apple-exp-capsule .mod-left-split > .workspace-tabs > .workspace-tab-header-container,
+body.has-apple-exp-capsule .mod-left-split .nav-header > .nav-buttons-container,
+body.has-apple-right-capsule .mod-right-split > .workspace-tabs > .workspace-tab-header-container,
+body.has-apple-right-capsule .mod-right-split .nav-header > .nav-buttons-container {
+  position: absolute !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+}
+
+body.has-apple-exp-capsule .mod-left-split .nav-header,
+body.has-apple-right-capsule .mod-right-split .nav-header {
+  padding: 0 4px !important;
+  opacity: 1 !important;
+}
+
+/* Pill-shaped sidebar search & filter input (harmonizes with top & sidebar capsules!) */
+.mod-left-split .search-row,
+.mod-right-split .search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px !important;
+}
+
+.mod-left-split .search-input-container,
+.mod-right-split .search-input-container {
+  position: relative;
+  margin: 0 2px 8px 2px !important;
+}
+
+.mod-left-split .search-row .search-input-container,
+.mod-right-split .search-row .search-input-container {
+  margin-bottom: 0 !important;
+  flex: 1 1 auto;
+}
+
+.mod-left-split .search-input-container > input,
+.mod-right-split .search-input-container > input {
+  height: 31px !important;
+  border-radius: 999px !important;
+  background-color: var(--apple-tabs-track-fill) !important;
+  border: 1px solid var(--apple-rim-mid) !important;
+  box-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.03) !important;
+  padding: 0 28px 0 30px !important;
+  font-size: 12px !important;
+  line-height: 31px !important;
+  color: var(--apple-tabs-active-fg) !important;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease !important;
+}
+
+.mod-left-split .global-search-input-container > input,
+.mod-right-split .global-search-input-container > input {
+  padding-right: 58px !important;
+}
+
+.mod-left-split .search-input-container > input::placeholder,
+.mod-right-split .search-input-container > input::placeholder {
+  color: var(--apple-tabs-muted-fg) !important;
+  opacity: 0.72;
+}
+
+.mod-left-split .search-input-container > input:focus,
+.mod-left-split .search-input-container > input:focus-visible,
+.mod-right-split .search-input-container > input:focus,
+.mod-right-split .search-input-container > input:focus-visible {
+  background-color: var(--apple-tabs-active-bg) !important;
+  border-color: rgba(0, 113, 227, 0.42) !important;
+  box-shadow: 0 0 0 2.5px rgba(0, 113, 227, 0.11) !important;
+  outline: none !important;
+}
+
+.mod-left-split .search-input-container::before,
+.mod-right-split .search-input-container::before {
+  left: 10px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  margin: 0 !important;
+  opacity: 0.58;
+}
+
+/* Respect Obsidian's inline `display: none` when input is empty! */
+.mod-left-split .search-input-container .search-input-clear-button,
+.mod-right-split .search-input-container .search-input-clear-button {
+  right: 5px !important;
+  top: 50% !important;
+  bottom: auto !important;
+  transform: translateY(-50%) !important;
+  width: 20px !important;
+  height: 20px !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.mod-left-split .search-input-container .input-right-decorator,
+.mod-right-split .search-input-container .input-right-decorator {
+  right: 26px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+}
+
+/* Remove stray 8px blue pseudo-bar under global search input when idle */
+.mod-left-split .search-result-container:not(.is-loading)::before,
+.mod-right-split .search-result-container:not(.is-loading)::before {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Origin-Aware Compact Apple Frosted Context & Dropdown Menus (`.menu`)
+   Concentric radii: outer 13px = inner 8px + 5px padding
+   ========================================================================== */
+body > .menu {
+  padding: 5px !important;
+  min-width: 192px;
+  border-radius: 13px !important;
+  background-color: rgba(250, 250, 252, 0.94) !important;
+  backdrop-filter: blur(28px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+  border: 1px solid var(--apple-rim-hi, rgba(0, 0, 0, 0.11)) !important;
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.11),
+    0 2px 8px rgba(0, 0, 0, 0.05),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.78) !important;
+  animation: appleMenuPopIn 135ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+body.theme-dark > .menu {
+  background-color: rgba(30, 30, 34, 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow:
+    0 16px 42px rgba(0, 0, 0, 0.52),
+    0 2px 8px rgba(0, 0, 0, 0.32),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+@keyframes appleMenuPopIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+body > .menu .menu-scroll {
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+body > .menu .menu-item {
+  padding: 5px 9px !important;
+  margin: 0 !important;
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
+  line-height: 1.36 !important;
+  gap: 8px !important;
+  color: var(--apple-tabs-active-fg) !important;
+  transition: background-color 90ms ease, color 90ms ease;
+}
+
+body > .menu .menu-item.is-disabled {
+  opacity: 0.42 !important;
+}
+
+body > .menu .menu-item-icon {
+  width: 16px !important;
+  height: 16px !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  color: var(--apple-tabs-muted-fg) !important;
+  opacity: 0.88;
+}
+
+body > .menu .menu-item-icon svg {
+  width: 14.5px !important;
+  height: 14.5px !important;
+  stroke-width: 1.7px;
+}
+
+body > .menu .menu-item:hover:not(.is-disabled):not(.is-label),
+body > .menu .menu-item.selected:not(.is-disabled):not(.is-label) {
+  background-color: var(--apple-dock-spot) !important;
+}
+
+body > .menu .menu-item:hover:not(.is-disabled):not(.is-label) .menu-item-icon,
+body > .menu .menu-item.selected:not(.is-disabled):not(.is-label) .menu-item-icon {
+  color: var(--apple-tabs-active-fg) !important;
+  opacity: 1;
+}
+
+body > .menu .menu-item.is-warning {
+  color: #e03131 !important;
+}
+
+body.theme-dark > .menu .menu-item.is-warning {
+  color: #ff5a52 !important;
+}
+
+body > .menu .menu-item.is-warning .menu-item-icon {
+  color: currentColor !important;
+}
+
+body > .menu .menu-item.is-warning:hover:not(.is-disabled),
+body > .menu .menu-item.is-warning.selected:not(.is-disabled) {
+  background-color: rgba(255, 59, 48, 0.11) !important;
+}
+
+body > .menu .menu-separator {
+  margin: 4px 6px !important;
+  border-bottom: 1px solid var(--apple-rim-lo, rgba(0, 0, 0, 0.06)) !important;
+}
+
+body.has-apple-exp-capsule .nav-files-container::before {
+  display: none !important;
+}
+
+.apple-exp-capsule-wrap {
+  flex: 0 0 auto;
+  padding: 2px 4px 10px 6px;
+  display: flex;
+  align-items: center;
+  contain: layout style;
+  z-index: 20;
+}
+
+.mod-right-split .apple-exp-capsule-wrap {
+  padding: 2px 4px 10px 4px;
+}
+
+.apple-exp-capsule {
+  position: relative;
+  height: 36px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+.apple-exp-svg {
+  position: absolute;
+  left: -16px;
+  top: -16px;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 0;
+}
+
+.apple-exp-items {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+  height: 100%;
+}
+
+.apple-exp-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  border-radius: 1px;
+  background-color: var(--apple-rim-hi);
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.apple-exp-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  width: 26px;
+  height: 26px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--apple-tabs-muted-fg);
+  cursor: pointer;
+  will-change: transform;
+  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.apple-exp-btn:hover,
+.apple-exp-btn.is-toggled-on {
+  color: var(--apple-tabs-active-fg);
+}
+
+.apple-exp-btn.is-pane-active {
+  background-color: var(--apple-tabs-active-bg) !important;
+  color: var(--apple-tabs-active-fg) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 0 0 0.5px var(--apple-rim-mid) !important;
+}
+
+.apple-exp-btn.is-toggled-on:not(.is-pane-active) {
+  background-color: var(--apple-dock-spot) !important;
+}
+
+.apple-exp-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+}
+
+.apple-exp-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.75px;
+}
+
+.apple-exp-tooltip {
+  position: absolute;
+  top: 42px;
+  left: 0;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background-color: var(--apple-tooltip-bg);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  color: var(--apple-tooltip-fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 24px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: top center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  transition: opacity 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  z-index: 60;
+}
+
+.apple-exp-tooltip.is-visible {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   Engine 2: CenteredClipTabBar (Dual-Layer Mirrored Clip-Path + 2D Spring)
+   ========================================================================== */
+/* Keep native container height for seamless OS window drag, hide raw children */
+body.has-apple-center-tabs .mod-root > .workspace-tabs > .workspace-tab-header-container {
+  background-color: var(--background-primary) !important;
+  border-bottom: none !important;
+  height: 44px !important;
+  -webkit-app-region: drag !important;
+}
+
+body.has-apple-center-tabs .mod-root > .workspace-tabs > .workspace-tab-header-container > * {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.apple-top-chrome {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  z-index: 44;
+  pointer-events: none;
+  user-select: none;
+  contain: layout style;
+}
+
+/* Strictly locked to exact horizontal window axis `50%`, with safe clearance from right tools! */
+.apple-tabs-center-anchor {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100vw - 540px);
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+
+body:not(.mod-windows) .apple-tabs-center-anchor {
+  max-width: calc(100vw - 320px);
+}
+
+.apple-tabs-capsule {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.apple-tabs-hull-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.apple-tabs-hull-rect {
+  fill: var(--apple-tabs-track-fill);
+  stroke-width: 1px;
+}
+
+/* Single-tab minimalism: soft quiet single pill without double-ring clutter */
+.apple-tabs-capsule.is-single-tab .apple-tabs-hull-rect {
+  fill: transparent;
+  stroke: transparent;
+}
+
+.apple-tabs-capsule.is-single-tab .apple-tabs-active-pill {
+  background-color: var(--apple-tabs-track-fill);
+  box-shadow: inset 0 0 0 1px var(--apple-rim-mid);
+}
+
+/* Full-track composited pills driven purely by `clip-path` (zero `width` layout reflow!) */
+.apple-tabs-ghost-pill {
+  position: absolute;
+  inset: 3px;
+  border-radius: 999px;
+  background-color: var(--apple-tabs-ghost-bg);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: clip-path, opacity;
+  transition:
+    clip-path 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease;
+}
+
+.apple-tabs-active-pill {
+  position: absolute;
+  inset: 3px;
+  border-radius: 999px;
+  background-color: var(--apple-tabs-active-bg);
+  box-shadow: inset 0 0 0 1px var(--apple-rim-mid);
+  pointer-events: none;
+  z-index: 2;
+  will-change: clip-path;
+}
+
+.apple-tabs-capsule.is-animating .apple-tabs-active-pill,
+.apple-tabs-capsule.is-animating .apple-tabs-track.is-clipped-layer {
+  transition: clip-path 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.apple-tabs-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  z-index: 3;
+}
+
+/* Mirrored high-contrast top layer clipped in real time by `clip-path: inset(... round 999px)` */
+.apple-tabs-track.is-clipped-layer {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  z-index: 4;
+  pointer-events: none;
+  will-change: clip-path;
+}
+
+.apple-tab-item {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  position: relative;
+  flex: 0 1 auto;
+  height: 28px;
+  min-width: 64px;
+  max-width: 210px;
+  padding: 0 24px !important;
+  margin: 0 !important;
+  border-radius: 999px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5.5px;
+  font-family: var(--font-interface);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.008em;
+  color: var(--apple-tabs-muted-fg);
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.apple-tabs-track.is-base-layer .apple-tab-item:active {
+  transform: scale(0.97);
+}
+
+.apple-tabs-track.is-clipped-layer .apple-tab-item {
+  color: var(--apple-tabs-active-fg) !important;
+}
+
+.apple-tab-chat-icon {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.78;
+  flex-shrink: 0;
+}
+
+.apple-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+
+.apple-tab-pin-dot {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background-color: currentColor;
+  opacity: 0.55;
+}
+
+.apple-tab-close {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--apple-tabs-muted-fg);
+  opacity: 0;
+  transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.apple-tab-item:hover .apple-tab-close {
+  opacity: 0.72;
+}
+
+.apple-tab-close:hover {
+  opacity: 1 !important;
+  color: var(--apple-tabs-active-fg);
+  background-color: var(--apple-tabs-ghost-bg);
+}
+
+/* Zero-offset floating `+` button beside capsule (always softly visible, crisp on hover!) */
+.apple-tabs-new-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 999px;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--apple-tabs-muted-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 10;
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+  opacity: 0.62;
+  transition: opacity 150ms ease, background-color 140ms ease, color 140ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.apple-tabs-center-anchor:hover .apple-tabs-new-btn {
+  opacity: 0.9;
+}
+
+.apple-tabs-new-btn:hover {
+  opacity: 1 !important;
+  color: var(--apple-tabs-active-fg);
+  background-color: var(--apple-tabs-ghost-bg) !important;
+}
+
+.apple-tabs-new-btn:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+/* Right auxiliary pill capsule (Always visible! Clear of Windows caption buttons at right 146px) */
+.apple-tabs-right-tools {
+  position: absolute;
+  right: 146px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background-color: var(--apple-tabs-track-fill);
+  box-shadow: inset 0 0 0 1px var(--apple-rim-mid);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+  opacity: 0.92;
+  transition: opacity 160ms ease, box-shadow 160ms ease;
+}
+
+body:not(.mod-windows) .apple-tabs-right-tools {
+  right: 16px;
+}
+
+.apple-tabs-right-tools:hover {
+  opacity: 1;
+}
+
+.apple-top-tool-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 999px;
+  background: transparent !important;
+  color: var(--apple-tabs-muted-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+  transition: background-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.apple-top-tool-btn:hover,
+.apple-top-tool-btn.is-toggled-on {
+  color: var(--apple-tabs-active-fg);
+  background-color: var(--apple-tabs-ghost-bg) !important;
+}
+
+.apple-top-tool-btn.is-mode-btn {
+  color: var(--apple-tabs-active-fg);
+  background-color: var(--apple-tabs-active-bg) !important;
+  box-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.08), inset 0 0 0 0.5px var(--apple-rim-mid) !important;
+}
+
+.apple-top-tool-btn:active {
+  transform: scale(0.93);
+}
+
+/* ==========================================================================
+   Zero-Reflow GPU Composited Side Drawers & Full-Width Adaptive Sheet
+   Overrides Obsidian's native `transition: all` + `width` layout animation!
    ========================================================================== */
 
+/* Hide redundant inner `.view-header` bar across all root views when centered chrome is active */
+body.has-apple-center-tabs .mod-root .workspace-leaf-content > .view-header {
+  display: none !important;
+}
+
+/* Constant-geometry GPU layer for Left File Explorer:
+   Never changes `width` or `position`, so toggling is 100% compositor-driven (0ms layout reflow!) */
+body.has-apple-fluid-dock:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split {
+  position: absolute !important;
+  left: 66px !important;
+  top: 48px !important;
+  bottom: 24px !important;
+  width: 262px !important;
+  min-width: 262px !important;
+  max-width: 262px !important;
+  display: flex !important;
+  z-index: 32 !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  transform-origin: left center;
+  will-change: transform, opacity;
+  contain: layout style;
+  opacity: 1 !important;
+  transform: translate3d(0, 0, 0) scale(1) !important;
+  pointer-events: auto !important;
+  transition:
+    transform 230ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 175ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Crisp, interruptible GPU exit when collapsed */
+body.has-apple-fluid-dock:not(.gpt-pin-left-sidebar).is-apple-left-drawer-closed .workspace-split.mod-left-split {
+  opacity: 0 !important;
+  transform: translate3d(-20px, 0, 0) scale(0.975) !important;
+  pointer-events: none !important;
+  transition:
+    transform 185ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 140ms ease-out !important;
+}
+
+/* Full-width views (Prism gallery, Canvas, Graph, PDF, etc.):
+   Keep main view width 100% stable (safe left padding for dock) & dress the left drawer as a solid Apple glass sheet! */
+body.has-apple-fluid-dock.is-fullwidth-view-mode .workspace-split.mod-root {
+  padding-left: 68px !important;
+}
+
+body.has-apple-fluid-dock.is-fullwidth-view-mode:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split {
+  width: 274px !important;
+  min-width: 274px !important;
+  max-width: 274px !important;
+  padding: 10px 8px 14px 8px !important;
+  background-color: rgba(248, 248, 250, 0.95) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  border: 1px solid var(--gpt-border, rgba(0, 0, 0, 0.08)) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.085), 0 2px 8px rgba(0, 0, 0, 0.04) !important;
+}
+
+body.theme-dark.has-apple-fluid-dock.is-fullwidth-view-mode:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split {
+  background-color: rgba(28, 28, 32, 0.95) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.48) !important;
+}
+
+/* Constant-geometry GPU layer for Right Outline Drawer (aligned at top: 48px symmetric with Left Explorer!) */
+body.has-apple-fluid-dock:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split {
+  position: absolute !important;
+  right: 22px !important;
+  top: 48px !important;
+  bottom: 24px !important;
+  width: 254px !important;
+  min-width: 254px !important;
+  max-width: 254px !important;
+  display: flex !important;
+  z-index: 20 !important;
+  transform-origin: right center;
+  will-change: transform, opacity;
+  contain: layout style;
+  opacity: 1 !important;
+  transform: translate3d(0, 0, 0) scale(1) !important;
+  pointer-events: auto !important;
+  transition:
+    transform 230ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 175ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+body.has-apple-fluid-dock:not(.gpt-pin-right-sidebar).is-apple-right-drawer-closed .workspace-split.mod-right-split,
+body.has-apple-fluid-dock:not(.is-centered-markdown-active):not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split,
+body.has-apple-fluid-dock.is-split-pane-mode:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split {
+  opacity: 0 !important;
+  transform: translate3d(18px, 0, 0) scale(0.98) !important;
+  pointer-events: none !important;
+  transition:
+    transform 185ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 140ms ease-out !important;
+}
+
+/* Frameless sidebars use interactive SVG rails & trackpad/wheel — hide intrusive vertical scrollbar bars! */
+.mod-left-split .nav-files-container,
+.mod-left-split .search-result-container,
+.mod-left-split .view-content,
+.mod-right-split .view-content {
+  scrollbar-width: none !important;
+}
+
+body.styled-scrollbars .mod-left-split .nav-files-container::-webkit-scrollbar,
+body.styled-scrollbars .mod-left-split .search-result-container::-webkit-scrollbar,
+body.styled-scrollbars .mod-left-split .view-content::-webkit-scrollbar,
+body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
+.mod-left-split .nav-files-container::-webkit-scrollbar,
+.mod-left-split .search-result-container::-webkit-scrollbar,
+.mod-left-split .view-content::-webkit-scrollbar,
+.mod-right-split .view-content::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+  display: none !important;
+}
+
+/* ==========================================================================
+   Engine 3: Precision SVG Tree Rail & Draggable Spring Orb
+   ========================================================================== */
 .apple-rail-svg {
   position: absolute;
   left: 0;
@@ -78,12 +1090,9 @@
 }
 
 /* ==========================================================================
-   Part 2: ChatGPT Exported Conversation Seamless Reader
-   (Non-destructive rendering for `chat-intelligent-ui-exporter` notes)
+   Part 4: ChatGPT Exported Conversation Seamless Reader & Clean Live Preview
    ========================================================================== */
-
-/* Hide redundant `conversation` filename inline-title & bulky metadata box */
-.is-chatgpt-export-view .markdown-preview-view .inline-title {
+.is-chatgpt-export-view .inline-title {
   display: none !important;
 }
 
@@ -91,14 +1100,24 @@
   display: none !important;
 }
 
-/* Clean conversation title & compact Apple-style metadata pill row */
+.is-chatgpt-export-view:not(.show-raw-props) .markdown-preview-view .mod-header {
+  margin: 0 !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+}
+
+/* Safe top buffer inside `.el-h1` so outline jumps / resize scroll-restore never clip H1 glyph tops */
+.is-chatgpt-export-view .markdown-preview-view .el-h1 {
+  padding-top: 18px !important;
+}
+
 .is-chatgpt-export-view .markdown-preview-view .el-h1 h1 {
   font-size: 1.68em;
   font-weight: 650;
   letter-spacing: -0.022em;
-  margin-top: 0.1em !important;
+  margin-top: 0 !important;
   margin-bottom: 0.35em !important;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .gpt-conv-meta-bar {
@@ -144,14 +1163,12 @@
   color: var(--text-normal, #1d1d1f) !important;
 }
 
-/* Hide clunky `## 我`, `## ChatGPT` headings and turn-separator `<hr>` rules */
 .is-chatgpt-export-view .markdown-preview-view .gpt-turn-user-h2,
 .is-chatgpt-export-view .markdown-preview-view .gpt-turn-assistant-h2,
 .is-chatgpt-export-view .markdown-preview-view .gpt-turn-hr {
   display: none !important;
 }
 
-/* User Message Container — Right-aligned like ChatGPT Web */
 .gpt-user-turn-block {
   display: flex;
   flex-direction: column;
@@ -173,7 +1190,6 @@
   gap: 10px;
 }
 
-/* Side-by-side Thumbnail Gallery for Uploaded Textbook Photos / Screenshots */
 .gpt-user-attachments {
   display: flex;
   flex-wrap: wrap;
@@ -196,7 +1212,6 @@
   transition: transform 180ms cubic-bezier(0.32, 0.72, 0, 1), box-shadow 180ms ease;
 }
 
-/* Single landscape screenshot adapts cleanly */
 .gpt-user-attachments:has(> :only-child) .internal-embed.image-embed,
 .gpt-user-attachments:has(> :only-child) > img {
   width: auto;
@@ -220,7 +1235,6 @@
   cursor: zoom-in;
 }
 
-/* Right-aligned Rounded User Chat Bubble (#f4f4f4 light / #2f2f2f dark, exact ChatGPT Web) */
 .gpt-user-bubble {
   display: inline-block;
   background-color: #f4f4f4;
@@ -239,7 +1253,6 @@
   color: #ececec;
 }
 
-/* Collapsed pill for GPT's internal vision-crop `![代码运行图表]` sandbox images */
 .gpt-sandbox-img-pill {
   display: inline-flex;
   align-items: center;
@@ -264,7 +1277,6 @@
   display: none !important;
 }
 
-/* Assistant Charts / Images — Clickable zoom & restrained max height */
 .is-chatgpt-export-view .markdown-preview-view .el-p:not(.gpt-user-turn-block) .internal-embed.image-embed img {
   max-height: 420px;
   width: auto;
@@ -274,35 +1286,175 @@
   cursor: zoom-in;
 }
 
-/* Outline Panel Purification: Clean user question pills & muted `ChatGPT` wrapper label */
-.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-user-item {
+/* ==========================================================================
+   Right Outline Reading Rail, Scroll-Spy Spring Pill & Crisp TOC Hierarchy
+   ========================================================================== */
+.mod-left-split .nav-files-container {
+  padding-top: 6px !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 5px,
+    #000 calc(100% - 10px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 5px,
+    #000 calc(100% - 10px),
+    transparent 100%
+  );
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .view-content {
+  position: relative;
+  padding: 8px 6px 32px 22px !important;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 6px,
+    #000 calc(100% - 10px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 6px,
+    #000 calc(100% - 10px),
+    transparent 100%
+  );
+}
+
+.apple-outline-rail-svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: visible;
+}
+
+.apple-outline-cursor-pill {
+  stroke: var(--gpt-rail-dot, #d97757);
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.apple-outline-rail-hit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 18px;
+  z-index: 6;
+  cursor: ns-resize;
+  background: transparent;
+}
+
+/* Uniform zero-jitter left alignment regardless of whether a heading has child subheadings */
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self,
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.mod-collapsible {
+  position: relative;
+  padding: 4.5px 6px 4.5px 4px !important;
+  padding-inline-start: 4px !important;
+  margin: 0 0 1px 0 !important;
+  margin-inline-start: 0 !important;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: var(--text-faint, #86868b);
+  background-color: transparent !important;
+  transition: color 140ms ease;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self .collapse-icon {
+  position: absolute !important;
+  left: -11px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 10px !important;
+  height: 10px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self:hover .collapse-icon {
+  opacity: 0.55;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-inner {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Crisp uniform 13px step per heading level */
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-children {
+  margin-inline-start: 0 !important;
+  padding-inline-start: 13px !important;
+  border-inline-start: none !important;
+}
+
+/* Active reading section highlighted by Scroll-Spy or hover */
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self:hover,
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.is-rail-preview {
   color: var(--text-normal) !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.is-active-reading {
+  color: var(--text-normal) !important;
+  font-weight: 600;
+}
+
+/* Exported Conversation Q1 / Q2 Question Section Headers */
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-user-item {
+  color: var(--text-muted, #515154) !important;
   font-weight: 500;
-  margin-top: 6px;
+  margin-top: 9px !important;
+  padding-top: 5px !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-user-item.is-active-reading {
+  color: var(--text-normal) !important;
+  font-weight: 600;
 }
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-user-item .gpt-outline-q-badge {
   display: inline-block;
+  font-family: var(--font-monospace-theme);
   font-size: 10.5px;
   font-weight: 600;
-  padding: 0 5px;
-  margin-right: 5px;
+  line-height: 1.45;
+  padding: 0 6px;
+  margin-right: 6px;
   border-radius: 999px;
-  background-color: var(--gpt-surface, #f5f5f7);
+  background-color: var(--gpt-surface, #f2f2f5);
+  border: 0.5px solid var(--gpt-border-subtle, rgba(0, 0, 0, 0.06));
   color: var(--text-muted, #6e6e73);
-  vertical-align: 1px;
+  vertical-align: 0.5px;
 }
 
-.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-assistant-item {
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-user-item.is-active-reading .gpt-outline-q-badge {
+  color: var(--gpt-rail-dot, #d97757);
+  border-color: rgba(217, 119, 87, 0.32);
+}
+
+/* Collapse redundant top H1 & `ChatGPT` wrapper levels without wasting 26px of left indent! */
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-assistant-item,
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-root-h1 {
   display: none !important;
 }
 
-.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item:has(> .gpt-outline-assistant-item) > .tree-item-children {
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item:has(> .gpt-outline-assistant-item) > .tree-item-children,
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item:has(> .gpt-outline-root-h1) > .tree-item-children {
   margin-inline-start: 0 !important;
   padding-inline-start: 0 !important;
 }
 
-/* Apple Lightbox Modal for High-Res Textbook Photo Inspection */
 .gpt-image-lightbox {
   position: fixed;
   inset: 0;
@@ -351,11 +1503,12 @@
 }
 
 /* ==========================================================================
-   Part 3: Shared-Runtime `chatgpt-card` Native Host
+   Part 5: Shared-Runtime `chatgpt-card` Native Host (Isolated Layout Subtree)
    ========================================================================== */
 .gpt-dil-card-host {
   margin: 1.15em 0;
   width: 100%;
+  contain: layout style;
 }
 
 .gpt-dil-card-fallback {
@@ -365,4 +1518,3 @@
   border: 1px solid var(--gpt-border-subtle, rgba(0, 0, 0, 0.08));
   font-size: 0.95em;
 }
-

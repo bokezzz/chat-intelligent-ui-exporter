@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.3.5';
+  const version='1.3.6';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -885,13 +885,20 @@
       sel.value=cat;
       sel.addEventListener('change',()=>moveChatToCategory(cid,rec,sel.value,sel));
       const delBtn=document.createElement('button');delBtn.type='button';delBtn.className='chatdel';delBtn.title=t('set.chats.delete');delBtn.setAttribute('aria-label',t('set.chats.delete'));delBtn.innerHTML=icon('x');
+      let armTimer=null;
+      const resetArm=()=>{clearTimeout(armTimer);armTimer=null;delBtn.classList.remove('arm');delBtn.innerHTML=icon('x');};
       delBtn.addEventListener('click',async e=>{
         e.stopPropagation();
-        const label=rec.title||rec.folderName||cid;
-        if(!window.confirm(t('set.chats.deleteConfirm',label)))return;
+        if(!delBtn.classList.contains('arm')){
+          delBtn.classList.add('arm');delBtn.textContent=t('set.chats.deleteSure');
+          armTimer=setTimeout(resetArm,3500);
+          return;
+        }
+        resetArm();
         const fromSub=rec.subfolder||AutoSync.resolveSubfolder(base,rec.category||'');
         delBtn.disabled=true;
         try{
+          await syncStore.removeRecord(cid);
           await send({type:'obsidian:delete',kind:'chat',base,sub:fromSub,folder:rec.folderName,cid});
           if(resident)toast(t('status.syncDeleted'));
         }catch(err){
@@ -923,11 +930,18 @@
       head.innerHTML=`${icon('chev','tchev')}${icon('archive','tic')}<span class="tname">${esc(node.name)}</span><span class="tcnt">${cnt}</span>`;
       if(node.path){
         const rmdir=document.createElement('span');rmdir.className='chatdel';rmdir.setAttribute('role','button');rmdir.tabIndex=0;rmdir.title=t('set.chats.deleteDir');rmdir.setAttribute('aria-label',t('set.chats.deleteDir'));rmdir.innerHTML=icon('x');
+        let dirArmTimer=null;
+        const resetDirArm=()=>{clearTimeout(dirArmTimer);dirArmTimer=null;rmdir.classList.remove('arm');rmdir.innerHTML=icon('x');};
         const runRmdir=async e=>{
           e.stopPropagation();e.preventDefault();
-          const msg=cnt?t('set.chats.deleteDirConfirmCount',node.path,cnt):t('set.chats.deleteDirConfirm',node.path);
-          if(!window.confirm(msg))return;
+          if(!rmdir.classList.contains('arm')){
+            rmdir.classList.add('arm');rmdir.textContent=t('set.chats.deleteSure');
+            dirArmTimer=setTimeout(resetDirArm,3500);
+            return;
+          }
+          resetDirArm();
           try{
+            await syncStore.removeCategoryTree(node.path);
             await send({type:'obsidian:delete',kind:'dir',base,cat:node.path});
             if(resident)toast(t('status.syncDeleted'));
           }catch(err){
