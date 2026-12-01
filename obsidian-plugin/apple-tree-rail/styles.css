@@ -891,6 +891,36 @@ body:not(.mod-windows) .apple-tabs-right-tools {
    Overrides Obsidian's native `transition: all` + `width` layout animation!
    ========================================================================== */
 
+/* Lock outer shell containers with `overflow: clip` so Ctrl+F `scrollIntoView()`
+   NEVER scrolls `.workspace` upward and pushes the top tab bar off-screen! */
+.app-container,
+.horizontal-main-container,
+.workspace {
+  overflow: clip !important;
+}
+
+/* Clean Centered Capsule In-Page Find Bar (`Ctrl+F` `.document-search-container`) */
+.mod-root .document-search-container {
+  max-width: min(580px, calc(100% - 64px));
+  margin: 6px auto 8px auto !important;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  background-color: var(--apple-tabs-track-fill) !important;
+  border: 1px solid var(--apple-rim-mid) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05) !important;
+}
+
+.mod-root .document-search-container.mod-replace-mode {
+  border-radius: 16px !important;
+  padding: 8px 12px !important;
+}
+
+.mod-root .document-search-container input[type="text"] {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
 /* Hide redundant inner `.view-header` bar across all root views when centered chrome is active */
 body.has-apple-center-tabs .mod-root .workspace-leaf-content > .view-header {
   display: none !important;
@@ -1067,10 +1097,21 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
   position: absolute;
   left: 0;
   top: 0;
-  width: 20px;
-  z-index: 6;
+  width: 14px;
+  z-index: 4;
   cursor: ns-resize;
   background: transparent;
+}
+
+.nav-files-container .nav-folder-title {
+  position: relative;
+  z-index: 7;
+}
+
+.nav-files-container .nav-folder-title .collapse-icon {
+  position: relative;
+  z-index: 8;
+  cursor: pointer !important;
 }
 
 .nav-files-container .tree-item-self.is-rail-preview {
@@ -1163,10 +1204,31 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
   color: var(--text-normal, #1d1d1f) !important;
 }
 
+/* CRITICAL: Never use `display: none` on direct `.markdown-preview-sizer` section children!
+   Obsidian's `measureSection()` computes `next.offsetTop - el.offsetTop`; `display: none` makes
+   `offsetTop === 0`, creating +/-60,000px section heights that break Ctrl+F search jumping! */
 .is-chatgpt-export-view .markdown-preview-view .gpt-turn-user-h2,
 .is-chatgpt-export-view .markdown-preview-view .gpt-turn-assistant-h2,
 .is-chatgpt-export-view .markdown-preview-view .gpt-turn-hr {
-  display: none !important;
+  display: block !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.is-chatgpt-export-view .markdown-preview-view .gpt-turn-user-h2 > *,
+.is-chatgpt-export-view .markdown-preview-view .gpt-turn-assistant-h2 > *,
+.is-chatgpt-export-view .markdown-preview-view .gpt-turn-hr > * {
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 0 !important;
+  border: none !important;
 }
 
 .gpt-user-turn-block {
@@ -1309,7 +1371,7 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .view-content {
   position: relative;
-  padding: 8px 6px 32px 22px !important;
+  padding: 8px 6px 32px 26px !important;
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0px,
@@ -1342,12 +1404,13 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
   fill: none;
 }
 
+/* Narrow rail scrub zone (0..11px around RAIL_X=8.5) so it NEVER overlaps `.collapse-icon` (12..26px)! */
 .apple-outline-rail-hit {
   position: absolute;
   left: 0;
   top: 0;
-  width: 18px;
-  z-index: 6;
+  width: 11px;
+  z-index: 4;
   cursor: ns-resize;
   background: transparent;
 }
@@ -1356,6 +1419,7 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self,
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.mod-collapsible {
   position: relative;
+  z-index: 7;
   padding: 4.5px 6px 4.5px 4px !important;
   padding-inline-start: 4px !important;
   margin: 0 0 1px 0 !important;
@@ -1370,19 +1434,45 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self .collapse-icon {
   position: absolute !important;
-  left: -11px !important;
+  left: -14px !important;
   top: 50% !important;
   transform: translateY(-50%) !important;
-  width: 10px !important;
-  height: 10px !important;
+  width: 14px !important;
+  height: 18px !important;
   margin: 0 !important;
   padding: 0 !important;
+  border-radius: 4px;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  z-index: 12 !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
   opacity: 0;
-  transition: opacity 140ms ease;
+  transition: opacity 140ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self .collapse-icon svg.svg-icon {
+  width: 10px !important;
+  height: 10px !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"]:hover .tree-item-self .collapse-icon {
+  opacity: 0.36;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item.is-collapsed > .tree-item-self .collapse-icon {
+  opacity: 0.58;
 }
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self:hover .collapse-icon {
-  opacity: 0.55;
+  opacity: 0.78;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self .collapse-icon:hover {
+  opacity: 1 !important;
+  color: var(--text-normal) !important;
+  background-color: var(--apple-dock-spot, rgba(0, 0, 0, 0.06));
 }
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-inner {
@@ -1509,6 +1599,12 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
   margin: 1.15em 0;
   width: 100%;
   contain: layout style;
+}
+
+.gpt-dil-card-host.is-deferred-card {
+  border-radius: 14px;
+  background-color: var(--gpt-surface, rgba(245, 245, 247, 0.55));
+  border: 1px solid var(--gpt-border-subtle, rgba(0, 0, 0, 0.05));
 }
 
 .gpt-dil-card-fallback {

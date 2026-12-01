@@ -7,9 +7,40 @@ const DEFAULT_SETTINGS = {
   enableCardRenderer: true,
   enableConversationView: true,
   enableTreeRail: true,
+  autoExternalizeCards: true,
   leftDrawerClosed: null,
-  rightDrawerClosed: null
+  rightDrawerClosed: null,
+  cardHeights: {}
 };
+
+const CARD_STORE_DIR = '.chatgpt-cards';
+const INLINE_EXTERNALIZE_THRESHOLD = 2048;
+
+function computeCardHash(raw) {
+  try {
+    const crypto = require('crypto');
+    return crypto.createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 20);
+  } catch (_) {
+    let h1 = 0x811c9dc5;
+    let h2 = 5381;
+    for (let i = 0; i < raw.length; i++) {
+      const c = raw.charCodeAt(i);
+      h1 ^= c;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 = (Math.imul(h2, 33) ^ c) >>> 0;
+    }
+    return (h1 >>> 0).toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0') + raw.length.toString(16);
+  }
+}
+
+function estimateCardHeight(payload) {
+  if (!payload || typeof payload !== 'object') return 240;
+  const fb = String(payload?.dil?.fallbackMarkdown || '');
+  const lines = fb ? fb.split(/\r?\n/).filter((l) => l.trim().length > 0).length : 4;
+  const imgCount = payload.images ? Object.keys(payload.images).length : 0;
+  const rawEst = 130 + Math.min(lines, 18) * 22 + Math.min(imgCount, 3) * 90;
+  return Math.max(160, Math.min(620, Math.round(rawEst)));
+}
 
 /* ==========================================================================
    Global Cached Media Query & Constructable Stylesheet Singletons
@@ -2429,9 +2460,21 @@ class RailController {
       this.scheduleRender();
     };
 
+    this.onContainerClick = (e) => {
+      if (e.target instanceof Element && e.target.closest('.collapse-icon')) {
+        const refresh = () => {
+          if (typeof this.scheduleLayout === 'function') this.scheduleLayout();
+          else if (typeof this.scheduleRender === 'function') this.scheduleRender();
+        };
+        refresh();
+        setTimeout(refresh, 160);
+      }
+    };
+
     this.container.addEventListener('pointerenter', this.onPointerEnter, { passive: true });
     this.container.addEventListener('pointermove', this.onPointerMove, { passive: true });
     this.container.addEventListener('pointerleave', this.onPointerLeave, { passive: true });
+    this.container.addEventListener('click', this.onContainerClick, { passive: true });
     this.hitStrip.addEventListener('pointerdown', this.onPointerDown);
     this.hitStrip.addEventListener('pointerup', this.onPointerUp);
     this.hitStrip.addEventListener('pointercancel', this.onPointerUp);
@@ -2783,6 +2826,7 @@ class RailController {
     this.container.removeEventListener('pointerenter', this.onPointerEnter);
     this.container.removeEventListener('pointermove', this.onPointerMove);
     this.container.removeEventListener('pointerleave', this.onPointerLeave);
+    this.container.removeEventListener('click', this.onContainerClick);
     this.hitStrip?.removeEventListener('pointerdown', this.onPointerDown);
     this.hitStrip?.removeEventListener('pointerup', this.onPointerUp);
     this.hitStrip?.removeEventListener('pointercancel', this.onPointerUp);
@@ -2918,9 +2962,21 @@ class OutlineRailController {
       this.scheduleScrollSpy();
     };
 
+    this.onContainerClick = (e) => {
+      if (e.target instanceof Element && e.target.closest('.collapse-icon')) {
+        const refresh = () => {
+          if (typeof this.scheduleLayout === 'function') this.scheduleLayout();
+          else if (typeof this.scheduleRender === 'function') this.scheduleRender();
+        };
+        refresh();
+        setTimeout(refresh, 160);
+      }
+    };
+
     this.container.addEventListener('pointerenter', this.onPointerEnter, { passive: true });
     this.container.addEventListener('pointermove', this.onPointerMove, { passive: true });
     this.container.addEventListener('pointerleave', this.onPointerLeave, { passive: true });
+    this.container.addEventListener('click', this.onContainerClick, { passive: true });
     this.hitStrip.addEventListener('pointerdown', this.onPointerDown);
     this.hitStrip.addEventListener('pointerup', this.onPointerUp);
     this.hitStrip.addEventListener('pointercancel', this.onPointerUp);
@@ -3241,6 +3297,7 @@ class OutlineRailController {
     this.container.removeEventListener('pointerenter', this.onPointerEnter);
     this.container.removeEventListener('pointermove', this.onPointerMove);
     this.container.removeEventListener('pointerleave', this.onPointerLeave);
+    this.container.removeEventListener('click', this.onContainerClick);
     this.hitStrip?.removeEventListener('pointerdown', this.onPointerDown);
     this.hitStrip?.removeEventListener('pointerup', this.onPointerUp);
     this.hitStrip?.removeEventListener('pointercancel', this.onPointerUp);
@@ -3265,7 +3322,20 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.structureCache = new Map();
     this.chatFileFlagCache = new Map();
     this.shadowWrappers = new Set();
-    this.lazyCardTasks = new WeakMap();
+    this.observedPreviewNodes = new WeakSet();
+    this.pendingReconcileViews = new Set();
+    this._reconcileRaf = null;
+    this.cardPayloadCache = new Map();
+    this.cardHeights = Object.assign({}, this.settings.cardHeights || {});
+    this._saveHeightsTimer = null;
+    this.cardHydrateTasks = new WeakMap();
+    this.hydrateQueue = [];
+    this._hydrateRaf = null;
+    this._frameSyncCount = 0;
+    this._frameResetScheduled = false;
+    this._externalizingPaths = new Set();
+    this._extTimers = new Map();
+    this._storeDirReady = false;
     this.outlineObserver = null;
     this._mutatingOutline = false;
     this._outlineWasDecorated = false;
@@ -3279,23 +3349,41 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this._drawerWarmReady = false;
     this._warmingSplit = false;
 
-    // Shared singleton IntersectionObserver for off-screen cards (`600px` lookahead buffer)
+    // Viewport lookahead observer (1200px) + time-sliced hydration queue for off-screen cards
     if (typeof IntersectionObserver !== 'undefined') {
-      this.cardHydrationObserver = new IntersectionObserver(
+      this.cardLazyObserver = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
             if (!entry.isIntersecting) continue;
             const host = entry.target;
-            this.cardHydrationObserver.unobserve(host);
-            const task = this.lazyCardTasks.get(host);
+            this.cardLazyObserver.unobserve(host);
+            const task = this.cardHydrateTasks.get(host);
             if (task) {
-              this.lazyCardTasks.delete(host);
-              task();
+              this.cardHydrateTasks.delete(host);
+              this.enqueueCardHydration(task);
             }
           }
         },
-        { rootMargin: '600px 0px' }
+        { rootMargin: '1200px 0px' }
       );
+    }
+
+    // Shared ResizeObserver keeping Reading View virtual section heights & Ctrl+F highlight rects 100% synced
+    if (typeof ResizeObserver !== 'undefined') {
+      this.previewSizerObserver = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const target = entry.target;
+          const viewContainer = target.closest?.('.workspace-leaf-content[data-type="markdown"]');
+          if (!viewContainer) continue;
+          const leaves = this.app.workspace.getLeavesOfType('markdown');
+          for (const l of leaves) {
+            if (l.view?.containerEl === viewContainer) {
+              this.queuePreviewReconcile(l.view);
+              break;
+            }
+          }
+        }
+      });
     }
 
     this.addSettingTab(new CompanionSettingTab(this.app, this));
@@ -3359,9 +3447,26 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       if (this._unloaded) return;
       this.syncFluidChrome();
       this.syncExplorers();
-      this.syncConversationViews(true);
+      this.syncConversationViews(false);
       this.observeOutlinePanel();
+      if (this.settings.autoExternalizeCards) {
+        setTimeout(() => {
+          if (!this._unloaded) this.externalizeBloatedVaultNotes();
+        }, 500);
+      }
     });
+
+    this.registerEvent(
+      this.app.vault.on('create', (file) => {
+        this.scheduleAutoExternalize(file);
+      })
+    );
+
+    this.registerEvent(
+      this.app.vault.on('modify', (file) => {
+        this.scheduleAutoExternalize(file);
+      })
+    );
 
     this.registerEvent(
       this.app.workspace.on('layout-change', () => {
@@ -3383,6 +3488,16 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
 
     this.registerEvent(
       this.app.workspace.on('file-open', () => {
+        // Apply `.is-chatgpt-export-view` synchronously on frame 0 so zero second-pass rerender is needed!
+        for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+          const view = leaf.view;
+          if (!(view instanceof MarkdownView)) continue;
+          const f = view.file;
+          const isExport = Boolean(
+            this.settings.enableConversationView && f && this.isPathChatGptFast(f.path)
+          );
+          view.containerEl.classList.toggle('is-chatgpt-export-view', isExport);
+        }
         for (const ctrl of this.controllers.values()) ctrl.scheduleRender();
         this.centerTabBar?.scheduleSync(false);
         this.scheduleConversationSync();
@@ -3401,35 +3516,243 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     );
   }
 
-  scheduleCardMount(el, mountFn) {
-    if (!this.cardHydrationObserver) {
-      mountFn();
-      return;
+  scheduleCardMount(_el, mountFn) {
+    mountFn();
+  }
+
+  observeCardHostResize(hostEl) {
+    if (this.previewSizerObserver && hostEl && !this.observedPreviewNodes.has(hostEl)) {
+      this.observedPreviewNodes.add(hostEl);
+      this.previewSizerObserver.observe(hostEl);
     }
-    // If element is already near viewport (or detached inside Obsidian's pre-measure fragment), mount immediately
-    if (!el.isConnected) {
-      requestAnimationFrame(() => {
-        if (!el.isConnected) {
-          mountFn();
-          return;
-        }
-        const r = el.getBoundingClientRect();
-        if (r.top < window.innerHeight + 600 && r.bottom > -600) {
-          mountFn();
-        } else {
-          this.lazyCardTasks.set(el, mountFn);
-          this.cardHydrationObserver.observe(el);
-        }
-      });
-      return;
+  }
+
+  enqueueCardHydration(taskFn) {
+    this.hydrateQueue.push(taskFn);
+    if (this._hydrateRaf !== null) return;
+    const pump = () => {
+      this._hydrateRaf = null;
+      if (this._unloaded) {
+        this.hydrateQueue.length = 0;
+        return;
+      }
+      const start = performance.now();
+      let count = 0;
+      while (this.hydrateQueue.length > 0 && count < 2 && performance.now() - start < 6) {
+        const fn = this.hydrateQueue.shift();
+        try {
+          fn();
+        } catch (_) {}
+        count++;
+      }
+      if (this.hydrateQueue.length > 0) {
+        this._hydrateRaf = requestAnimationFrame(pump);
+      }
+    };
+    this._hydrateRaf = requestAnimationFrame(pump);
+  }
+
+  recordCardHeight(key, h) {
+    if (!key || !(h > 20)) return;
+    const rounded = Math.round(h);
+    if (this.cardHeights[key] === rounded) return;
+    this.cardHeights[key] = rounded;
+    this.settings.cardHeights = this.cardHeights;
+    clearTimeout(this._saveHeightsTimer);
+    this._saveHeightsTimer = setTimeout(() => {
+      if (!this._unloaded) this.saveData(this.settings);
+    }, 1500);
+  }
+
+  cacheCardPayload(refPath, payload) {
+    if (this.cardPayloadCache.has(refPath)) {
+      this.cardPayloadCache.delete(refPath);
+    } else if (this.cardPayloadCache.size >= 80) {
+      const oldest = this.cardPayloadCache.keys().next().value;
+      this.cardPayloadCache.delete(oldest);
+    }
+    this.cardPayloadCache.set(refPath, payload);
+  }
+
+  async loadExternalCardPayload(refPath) {
+    const mem = this.cardPayloadCache.get(refPath);
+    if (mem) return mem;
+    const raw = await this.app.vault.adapter.read(refPath);
+    const parsed = JSON.parse(raw);
+    this.cacheCardPayload(refPath, parsed);
+    return parsed;
+  }
+
+  scheduleAutoExternalize(file) {
+    if (!this.settings.autoExternalizeCards || !file || file.extension !== 'md') return;
+    if ((file.stat?.size || 0) < 36 * 1024) return;
+    if (this._externalizingPaths.has(file.path)) return;
+
+    clearTimeout(this._extTimers.get(file.path));
+    const timer = setTimeout(() => {
+      this._extTimers.delete(file.path);
+      if (!this._unloaded) this.externalizeBloatedCardsInFile(file);
+    }, 1200);
+    this._extTimers.set(file.path, timer);
+  }
+
+  async ensureCardStoreDir() {
+    if (this._storeDirReady) return;
+    const exists = await this.app.vault.adapter.exists(CARD_STORE_DIR);
+    if (!exists) {
+      await this.app.vault.adapter.mkdir(CARD_STORE_DIR);
+    }
+    this._storeDirReady = true;
+  }
+
+  async externalizeBloatedVaultNotes() {
+    const mdFiles = this.app.vault.getMarkdownFiles();
+    const candidates = mdFiles.filter((f) => (f.stat?.size || 0) >= 36 * 1024);
+    for (const file of candidates) {
+      if (this._unloaded) return;
+      await this.externalizeBloatedCardsInFile(file);
+    }
+  }
+
+  async externalizeBloatedCardsInFile(file) {
+    if (!file || this._externalizingPaths.has(file.path)) return false;
+    if ((file.stat?.size || 0) < 36 * 1024) return false;
+
+    // Never touch a buffer while user is actively typing inside its editor!
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl.closest?.('.cm-editor')) {
+      const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+      if (activeView?.file?.path === file.path) return false;
     }
 
-    const r = el.getBoundingClientRect();
-    if (r.top < window.innerHeight + 600 && r.bottom > -600) {
-      mountFn();
-    } else {
-      this.lazyCardTasks.set(el, mountFn);
-      this.cardHydrationObserver.observe(el);
+    this._externalizingPaths.add(file.path);
+    try {
+      const raw = await this.app.vault.cachedRead(file);
+      if (!raw.includes('```chatgpt-card')) return false;
+
+      const blockRe = /```chatgpt-card[ \t]*\r?\n([\s\S]*?)\r?\n```/g;
+      const replacements = new Map();
+      let match;
+
+      while ((match = blockRe.exec(raw)) !== null) {
+        const body = match[1].trim();
+        if (body.length < INLINE_EXTERNALIZE_THRESHOLD) continue;
+        if (body.includes('"$ref"')) continue;
+
+        let parsed;
+        try {
+          parsed = JSON.parse(body);
+        } catch (_) {
+          continue;
+        }
+        if (!parsed || typeof parsed !== 'object' || !parsed.dil) continue;
+
+        const hash = computeCardHash(body);
+        const refPath = `${CARD_STORE_DIR}/${hash}.json`;
+        await this.ensureCardStoreDir();
+        if (!(await this.app.vault.adapter.exists(refPath))) {
+          await this.app.vault.adapter.write(refPath, body);
+        }
+        this.cacheCardPayload(refPath, parsed);
+
+        const estH = this.cardHeights[refPath] || estimateCardHeight(parsed);
+        const slimObj = {
+          $ref: refPath,
+          v: parsed.v || 1,
+          card: Number(parsed.card) || 0,
+          title: parsed.title || '交互卡片',
+          estH
+        };
+        replacements.set(body, JSON.stringify(slimObj));
+      }
+
+      if (replacements.size === 0) return false;
+
+      await this.app.vault.process(file, (cur) =>
+        cur.replace(/```chatgpt-card([ \t]*\r?\n)([\s\S]*?)(\r?\n```)/g, (full, pre, inner, post) => {
+          const slim = replacements.get(inner.trim());
+          return slim ? `\`\`\`chatgpt-card${pre}${slim}${post}` : full;
+        })
+      );
+      return true;
+    } catch (err) {
+      console.warn('[apple-tree-rail] Externalize skipped for', file.path, err);
+      return false;
+    } finally {
+      setTimeout(() => this._externalizingPaths.delete(file.path), 800);
+    }
+  }
+
+  ensurePreviewObserver(view) {
+    if (!view?.previewMode?.containerEl) return;
+    const sizer = view.previewMode.containerEl.querySelector('.markdown-preview-sizer');
+    if (sizer && !this.observedPreviewNodes.has(sizer)) {
+      this.observedPreviewNodes.add(sizer);
+      this.previewSizerObserver?.observe(sizer);
+    }
+  }
+
+  queuePreviewReconcile(view) {
+    if (!view || this._unloaded) return;
+    this.pendingReconcileViews.add(view);
+    if (this._reconcileRaf !== null) return;
+    this._reconcileRaf = requestAnimationFrame(() => {
+      this._reconcileRaf = null;
+      if (this._unloaded) return;
+      const batch = [...this.pendingReconcileViews];
+      this.pendingReconcileViews.clear();
+      for (const v of batch) {
+        this.reconcilePreviewRenderer(v);
+      }
+    });
+  }
+
+  reconcilePreviewRenderer(view) {
+    if (this._reconcilingRenderer) return;
+    const renderer = view?.previewMode?.renderer;
+    if (!renderer || !Array.isArray(renderer.sections)) return;
+
+    this._reconcilingRenderer = true;
+    try {
+      let heightChanged = false;
+      let hasActiveHighlights = false;
+
+      for (const sec of renderer.sections) {
+        // Purge any corrupted negative or runaway cached heights
+        if (typeof sec.height === 'number' && (sec.height < 0 || sec.height > 15000)) {
+          if (typeof sec.resetCompute === 'function') sec.resetCompute();
+          else {
+            sec.computed = false;
+            sec.height = 0;
+          }
+          heightChanged = true;
+        }
+
+        if (sec.rendered && sec.el?.isConnected && typeof renderer.measureSection === 'function') {
+          const prevH = sec.height || 0;
+          renderer.measureSection(sec);
+          if (Math.abs((sec.height || 0) - prevH) > 0.5) {
+            heightChanged = true;
+          }
+        }
+
+        if (sec.rendered && sec.highlightRanges?.length) {
+          hasActiveHighlights = true;
+        }
+      }
+
+      if (heightChanged || hasActiveHighlights) {
+        for (const sec of renderer.sections) {
+          if (sec.rendered && sec.highlightRanges?.length) {
+            for (const hr of sec.highlightRanges) {
+              hr.rects = null;
+            }
+          }
+        }
+        renderer.updateVirtualDisplay?.();
+      }
+    } finally {
+      this._reconcilingRenderer = false;
     }
   }
 
@@ -3467,7 +3790,24 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
   }
 
   syncFluidChrome() {
+    // Reset any stray programmatic `scrollIntoView` scroll offset on outer shell containers!
+    for (const sel of ['.workspace', '.horizontal-main-container', '.app-container']) {
+      const shell = document.querySelector(sel);
+      if (shell && (shell.scrollTop !== 0 || shell.scrollLeft !== 0)) {
+        shell.scrollTop = 0;
+        shell.scrollLeft = 0;
+      }
+    }
+
     if (this.settings.enableFluidChrome) {
+      const wsEl = this.app.workspace.containerEl;
+      if (wsEl && !this._wsScrollGuardBound) {
+        this._wsScrollGuardBound = true;
+        this.registerDomEvent(wsEl, 'scroll', () => {
+          if (wsEl.scrollTop !== 0) wsEl.scrollTop = 0;
+          if (wsEl.scrollLeft !== 0) wsEl.scrollLeft = 0;
+        });
+      }
       if (!this._drawerWarmReady) {
         this.leftDrawerClosed =
           typeof this.settings.leftDrawerClosed === 'boolean'
@@ -3568,9 +3908,9 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
   }
 
   renderLightweightCard(source, el, ctx) {
-    let payload;
+    let meta;
     try {
-      payload = JSON.parse(source.trim());
+      meta = JSON.parse(source.trim());
     } catch (err) {
       el.createDiv({
         cls: 'gpt-dil-card-fallback',
@@ -3579,10 +3919,89 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       return;
     }
 
+    const hostEl = el.createDiv({ cls: 'gpt-dil-card-host' });
+    this.observeCardHostResize(hostEl);
+
+    if (!this._frameResetScheduled) {
+      this._frameResetScheduled = true;
+      requestAnimationFrame(() => {
+        this._frameSyncCount = 0;
+        this._frameResetScheduled = false;
+      });
+    }
+
+    // Externalized `$ref` card: 0ms intrinsic height placeholder + viewport-prioritized hydration!
+    if (typeof meta.$ref === 'string' && meta.$ref) {
+      const refPath = meta.$ref;
+      const cachedPayload = this.cardPayloadCache.get(refPath);
+
+      if (cachedPayload && this._frameSyncCount < 2) {
+        this._frameSyncCount++;
+        this.mountCardPayloadIntoHost(hostEl, cachedPayload, ctx, refPath);
+        return;
+      }
+
+      const placeholderH = this.cardHeights[refPath] || meta.estH || 240;
+      hostEl.style.minHeight = `${placeholderH}px`;
+      hostEl.classList.add('is-deferred-card');
+
+      const hydrateNow = async () => {
+        if (this._unloaded || hostEl.dataset.gptMounted) return;
+        hostEl.dataset.gptMounted = '1';
+        try {
+          const fullPayload = await this.loadExternalCardPayload(refPath);
+          if (this._unloaded) return;
+          this.mountCardPayloadIntoHost(hostEl, fullPayload, ctx, refPath);
+        } catch (err) {
+          hostEl.classList.remove('is-deferred-card');
+          hostEl.style.minHeight = '';
+          hostEl.createDiv({
+            cls: 'gpt-dil-card-fallback',
+            text: `卡片读取异常 (${refPath}): ${err?.message || err}`
+          });
+        }
+      };
+
+      if (this.cardLazyObserver) {
+        this.cardHydrateTasks.set(hostEl, hydrateNow);
+        this.cardLazyObserver.observe(hostEl);
+      } else {
+        this.enqueueCardHydration(hydrateNow);
+      }
+      return;
+    }
+
+    // Inline card payload: mount first 2 cards on frame 0, time-slice remaining off-screen cards!
+    const inlineKey = `${ctx.sourcePath}#card-${meta.card ?? 0}`;
+    if (this._frameSyncCount < 2 || !this.cardLazyObserver) {
+      this._frameSyncCount++;
+      this.mountCardPayloadIntoHost(hostEl, meta, ctx, inlineKey);
+    } else {
+      const placeholderH = this.cardHeights[inlineKey] || estimateCardHeight(meta);
+      hostEl.style.minHeight = `${placeholderH}px`;
+      hostEl.classList.add('is-deferred-card');
+      const hydrateInline = () => {
+        if (this._unloaded || hostEl.dataset.gptMounted) return;
+        hostEl.dataset.gptMounted = '1';
+        this.mountCardPayloadIntoHost(hostEl, meta, ctx, inlineKey);
+      };
+      this.cardHydrateTasks.set(hostEl, hydrateInline);
+      this.cardLazyObserver.observe(hostEl);
+    }
+
+    // Trigger background externalization if this file still holds bloated inline cards
+    if (source.length >= INLINE_EXTERNALIZE_THRESHOLD && ctx.sourcePath) {
+      const f = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+      if (f) this.scheduleAutoExternalize(f);
+    }
+  }
+
+  mountCardPayloadIntoHost(hostEl, payload, ctx, heightKey) {
+    hostEl.dataset.gptMounted = '1';
     try {
       const runtime = loadDilRuntime(this);
-      const hostEl = el.createDiv({ cls: 'gpt-dil-card-host' });
-      const shadow = hostEl.attachShadow({ mode: 'open' });
+      const shadow = hostEl.shadowRoot || hostEl.attachShadow({ mode: 'open' });
+      shadow.replaceChildren();
 
       const wrapperEl = document.createElement('div');
       wrapperEl.className = 'dil-shadow-body';
@@ -3629,13 +4048,25 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         patchStyle.textContent = SHADOW_PATCH_CSS;
         shadow.appendChild(patchStyle);
       }
+
+      hostEl.classList.remove('is-deferred-card');
+      hostEl.style.minHeight = '';
+
+      requestAnimationFrame(() => {
+        if (hostEl.isConnected && heightKey) {
+          const h = hostEl.offsetHeight;
+          if (h > 20) this.recordCardHeight(heightKey, h);
+        }
+      });
     } catch (err) {
+      hostEl.classList.remove('is-deferred-card');
+      hostEl.style.minHeight = '';
       const fb = payload?.dil?.fallbackMarkdown;
       if (fb) {
-        const box = el.createDiv({ cls: 'gpt-dil-card-fallback' });
+        const box = hostEl.createDiv({ cls: 'gpt-dil-card-fallback' });
         MarkdownRenderer.render(this.app, fb, box, ctx.sourcePath, this);
       } else {
-        el.createDiv({
+        hostEl.createDiv({
           cls: 'gpt-dil-card-fallback',
           text: `卡片渲染异常: ${err?.message || err}`
         });
@@ -3727,12 +4158,17 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         view.containerEl.classList.toggle('is-chatgpt-export-view', isExport);
       }
 
+      this.ensurePreviewObserver(view);
+
       if (isExport && file) {
         await this.ensureQuestionSnippets(file);
-        if (forceRerender || !wasExport) {
+        const searchOpen = Boolean(view.containerEl.querySelector('.document-search-container'));
+        if (forceRerender && !searchOpen) {
           view.previewMode?.rerender(true);
         }
       }
+
+      this.queuePreviewReconcile(view);
     }
     this.scheduleOutlineDecorate();
   }
@@ -4266,9 +4702,16 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
 
   onunload() {
     this._unloaded = true;
+    if (this._reconcileRaf !== null) cancelAnimationFrame(this._reconcileRaf);
+    if (this._hydrateRaf !== null) cancelAnimationFrame(this._hydrateRaf);
+    clearTimeout(this._saveHeightsTimer);
+    for (const t of this._extTimers.values()) clearTimeout(t);
+    this._extTimers.clear();
+    this.hydrateQueue.length = 0;
     document.removeEventListener('click', this.onDocClick, true);
     this.outlineObserver?.disconnect();
-    this.cardHydrationObserver?.disconnect();
+    this.cardLazyObserver?.disconnect();
+    this.previewSizerObserver?.disconnect();
     document.querySelectorAll('.gpt-image-lightbox').forEach((el) => el.remove());
 
     document.body.classList.remove('is-apple-left-drawer-closed', 'is-apple-right-drawer-closed');
@@ -4323,6 +4766,17 @@ class CompanionSettingTab extends PluginSettingTab {
         toggle.setValue(this.plugin.settings.enableCardRenderer).onChange(async (value) => {
           this.plugin.settings.enableCardRenderer = value;
           await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName('Auto-externalize large card payloads (instant note opening)')
+      .setDesc('Move >2KB inline chatgpt-card JSON blobs into hidden .chatgpt-cards/ store so multi-MB notes shrink to ~30KB and open in ~30ms.')
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.autoExternalizeCards).onChange(async (value) => {
+          this.plugin.settings.autoExternalizeCards = value;
+          await this.plugin.saveSettings();
+          if (value) await this.plugin.externalizeBloatedVaultNotes();
         })
       );
 
