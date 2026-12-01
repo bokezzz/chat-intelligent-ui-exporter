@@ -701,6 +701,17 @@ body.mod-windows:not(.has-apple-center-tabs) .mod-root .workspace-tabs.mod-top-r
   padding-right: 148px !important;
 }
 
+.titlebar {
+  z-index: 60 !important;
+  pointer-events: none !important;
+}
+
+.titlebar-button-container,
+.titlebar-button {
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+}
+
 /* Fallback symmetric spring when companion plugin's Dual-Layer Clip Tab Bar is disabled */
 body:not(.has-apple-center-tabs) .mod-root .workspace-tab-header-container::before {
   content: "" !important;

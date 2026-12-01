@@ -563,12 +563,44 @@ body.has-apple-exp-capsule .nav-files-container::before {
 /* ==========================================================================
    Engine 2: CenteredClipTabBar (Dual-Layer Mirrored Clip-Path + 2D Spring)
    ========================================================================== */
-/* Keep native container height for seamless OS window drag, hide raw children */
+/* Keep native container height for seamless OS window drag, while clearing the
+   140px Windows min/max/close caption zone so OS hit-testing NEVER steals clicks! */
 body.has-apple-center-tabs .mod-root > .workspace-tabs > .workspace-tab-header-container {
   background-color: var(--background-primary) !important;
   border-bottom: none !important;
   height: 44px !important;
   -webkit-app-region: drag !important;
+}
+
+body.mod-windows.has-apple-center-tabs .mod-root > .workspace-tabs > .workspace-tab-header-container {
+  margin-right: 140px !important;
+}
+
+body:not(.mod-windows).is-hidden-frameless.has-apple-center-tabs .mod-root > .workspace-tabs > .workspace-tab-header-container {
+  margin-left: 82px !important;
+}
+
+/* Ensure OS native window caption buttons (min / max / close) always sit above custom top chrome */
+.titlebar {
+  z-index: 60 !important;
+  pointer-events: none !important;
+}
+
+.titlebar-button-container {
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+  z-index: 61 !important;
+}
+
+.titlebar-button {
+  pointer-events: auto !important;
+  -webkit-app-region: no-drag !important;
+  cursor: pointer;
+}
+
+.titlebar-button * {
+  pointer-events: none !important;
+  -webkit-app-region: no-drag !important;
 }
 
 body.has-apple-center-tabs .mod-root > .workspace-tabs > .workspace-tab-header-container > * {
