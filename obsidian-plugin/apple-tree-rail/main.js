@@ -1034,9 +1034,24 @@ class MagneticLiquidDock {
    Engine 1B: SidebarCapsuleBar (Shared Zero-Reflow Horizontal Capsule Dock)
    Drives BOTH Left File Explorer header and Right Outline/Backlinks header!
    ========================================================================== */
+const RIGHT_DRAWER_HIDE_SVG = `
+<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="2" y="2.5" width="12" height="11" rx="2.3" />
+  <line x1="9.5" y1="2.9" x2="9.5" y2="13.1" />
+  <polyline points="5.2 6.2 7.2 8 5.2 9.8" />
+</svg>`;
+
+const RIGHT_WAKE_CHEVRON_SVG = `
+<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <polyline points="10 4.2 6.2 8 10 11.8" />
+</svg>`;
+
+const OUTLINE_TURN_CHEVRON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon right-triangle"><path d="M3 8L12 17L21 8"></path></svg>`;
+
 class SidebarCapsuleBar {
-  constructor(app, splitSelector, bodyFlagClass, toolbarLabel) {
+  constructor(app, plugin, splitSelector, bodyFlagClass, toolbarLabel) {
     this.app = app;
+    this.plugin = plugin;
     this.splitSelector = splitSelector;
     this.bodyFlagClass = bodyFlagClass;
     this.toolbarLabel = toolbarLabel || '侧栏工具胶囊';
@@ -1304,6 +1319,20 @@ class SidebarCapsuleBar {
       });
     }
 
+    if (this.splitSelector.includes('right')) {
+      if (descriptors.length) descriptors.push({ kind: 'divider' });
+      descriptors.push({
+        kind: 'custom-action',
+        tabIndex: -1,
+        label: '收起目录栏',
+        svgHtml: RIGHT_DRAWER_HIDE_SVG,
+        isPaneActive: false,
+        toggled: false,
+        nativeEl: null,
+        onClick: () => this.plugin?.setRightDrawerClosed(true)
+      });
+    }
+
     this.listEl.replaceChildren();
     this.items = [];
 
@@ -1333,6 +1362,7 @@ class SidebarCapsuleBar {
         label: desc.label,
         btnEl: btn,
         nativeEl: desc.nativeEl,
+        onClick: desc.onClick || null,
         centerX: 0,
         scale: 1,
         vScale: 0,
@@ -1362,6 +1392,11 @@ class SidebarCapsuleBar {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+
+        if (item.onClick) {
+          item.onClick(e);
+          return;
+        }
         if (!item.nativeEl) return;
 
         if (item.kind === 'pane-tab' && item.tabIndex >= 0) {
@@ -1384,7 +1419,18 @@ class SidebarCapsuleBar {
           return;
         }
 
-        const align = this.splitSelector.includes('right') ? 'bottom-end' : 'bottom-start';
+        const isRight = this.splitSelector.includes('right');
+        if (
+          isRight &&
+          item.kind === 'nav-action' &&
+          /折叠|展开|fold/i.test(item.label) &&
+          this.plugin?.handleOutlineFoldAllClick?.(item.nativeEl)
+        ) {
+          setTimeout(() => this.syncItems(true), 60);
+          return;
+        }
+
+        const align = isRight ? 'bottom-end' : 'bottom-start';
         dispatchAnchoredNativeClick(item.nativeEl, btn, e, align);
         setTimeout(() => this.syncItems(true), 50);
       });
@@ -3848,6 +3894,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         if (document.querySelector('.workspace-split.mod-left-split')) {
           this.explorerCapsule = new SidebarCapsuleBar(
             this.app,
+            this,
             '.workspace-split.mod-left-split',
             'has-apple-exp-capsule',
             '文件栏工具胶囊'
@@ -3861,6 +3908,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         if (document.querySelector('.workspace-split.mod-right-split')) {
           this.rightCapsule = new SidebarCapsuleBar(
             this.app,
+            this,
             '.workspace-split.mod-right-split',
             'has-apple-right-capsule',
             '目录栏工具胶囊'
@@ -3870,6 +3918,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         this.rightCapsule.scheduleSync();
       }
       if (!this.centerTabBar) this.centerTabBar = new CenteredClipTabBar(this.app, this);
+      this.ensureRightWakePill();
     } else {
       document.body.classList.remove('is-apple-left-drawer-closed', 'is-apple-right-drawer-closed');
       this._drawerWarmReady = false;
@@ -3883,7 +3932,30 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       this.rightCapsule = null;
       this.centerTabBar?.destroy();
       this.centerTabBar = null;
+      this.rightWakePill?.remove();
+      this.rightWakePill = null;
     }
+  }
+
+  ensureRightWakePill() {
+    const wsEl = this.app.workspace.containerEl;
+    if (!wsEl) return;
+    if (this.rightWakePill?.isConnected) return;
+    wsEl.querySelectorAll('.apple-right-wake-pill').forEach((n) => n.remove());
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'apple-right-wake-pill';
+    btn.title = '展开右侧目录栏';
+    btn.setAttribute('aria-label', '展开右侧目录栏');
+    btn.innerHTML = RIGHT_WAKE_CHEVRON_SVG;
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.setRightDrawerClosed(false);
+    });
+    wsEl.appendChild(btn);
+    this.rightWakePill = btn;
   }
 
   async ensureDilRuntimeLoaded() {
@@ -4525,6 +4597,9 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         if (!inner) continue;
 
         if (!isExport) {
+          item.querySelector('.gpt-turn-collapse-btn')?.remove();
+          const pTree = item.closest('.tree-item');
+          pTree?.classList.remove('is-gpt-turn-folded', 'is-hidden-by-turn-fold');
           if (item.dataset.gptOrigLabel) {
             inner.textContent = item.dataset.gptOrigLabel;
             delete item.dataset.gptOrigLabel;
@@ -4576,10 +4651,132 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
           item.title = rawLabel;
         }
       }
+      if (isExport) {
+        const allSelfs = Array.from(container.querySelectorAll('.tree-item-self'));
+        for (let idx = 0; idx < allSelfs.length; idx++) {
+          const uSelf = allSelfs[idx];
+          if (!uSelf.classList.contains('gpt-outline-user-item')) continue;
+          const uTree = uSelf.closest('.tree-item');
+          if (!uTree) continue;
+
+          const { targets, hasVisibleHeadings } = this.getTurnAnswerTargets(allSelfs, idx);
+          let foldBtn = uSelf.querySelector(':scope > .gpt-turn-collapse-btn');
+
+          if (hasVisibleHeadings) {
+            if (!foldBtn) {
+              foldBtn = document.createElement('div');
+              foldBtn.className = 'tree-item-icon collapse-icon gpt-turn-collapse-btn';
+              foldBtn.innerHTML = OUTLINE_TURN_CHEVRON_SVG;
+              foldBtn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                this.toggleSingleOutlineTurn(container, uTree);
+              });
+              uSelf.prepend(foldBtn);
+            }
+            const folded = uTree.classList.contains('is-gpt-turn-folded');
+            foldBtn.classList.toggle('is-collapsed', folded);
+            foldBtn.title = folded ? '展开本轮回答目录' : '折叠本轮回答目录';
+            this.applyTurnTargetsFolded(targets, folded);
+          } else {
+            foldBtn?.remove();
+            uTree.classList.remove('is-gpt-turn-folded');
+            this.applyTurnTargetsFolded(targets, false);
+          }
+        }
+      }
+
       this._outlineWasDecorated = isExport;
     } finally {
       this._mutatingOutline = false;
     }
+  }
+
+  /* Collect all heading rows between Q_k and Q_{k+1} across arbitrary H1/H2 nesting! */
+  getTurnAnswerTargets(allSelfs, startUserIdx) {
+    const targets = [];
+    let hasVisibleHeadings = false;
+    for (let k = startUserIdx + 1; k < allSelfs.length; k++) {
+      const s = allSelfs[k];
+      if (s.classList.contains('gpt-outline-user-item')) break;
+      if (s.classList.contains('gpt-outline-root-h1')) continue;
+      if (!s.classList.contains('gpt-outline-assistant-item')) {
+        hasVisibleHeadings = true;
+      }
+      const tree = s.closest('.tree-item');
+      // If this `.tree-item` contains a subsequent `Q` question inside its subtree,
+      // only hide its own `.tree-item-self` row and flatten its children indent; otherwise hide the whole `.tree-item`!
+      const wrapsLaterQuestion = Boolean(tree?.querySelector('.gpt-outline-user-item'));
+      targets.push({ selfEl: s, treeEl: tree, wrapsLaterQuestion });
+    }
+    return { targets, hasVisibleHeadings };
+  }
+
+  applyTurnTargetsFolded(targets, folded) {
+    for (const { selfEl, treeEl, wrapsLaterQuestion } of targets) {
+      if (wrapsLaterQuestion) {
+        selfEl.classList.toggle('is-hidden-by-turn-fold', folded);
+        treeEl?.classList.toggle('is-flattened-by-turn-fold', folded);
+      } else if (treeEl) {
+        treeEl.classList.toggle('is-hidden-by-turn-fold', folded);
+      } else {
+        selfEl.classList.toggle('is-hidden-by-turn-fold', folded);
+      }
+    }
+  }
+
+  setSingleOutlineTurnFolded(container, userTree, folded) {
+    if (!container || !userTree) return;
+    userTree.classList.toggle('is-gpt-turn-folded', folded);
+    const uSelf = userTree.querySelector(':scope > .tree-item-self');
+    const btn = uSelf?.querySelector(':scope > .gpt-turn-collapse-btn');
+    if (btn) {
+      btn.classList.toggle('is-collapsed', folded);
+      btn.title = folded ? '展开本轮回答目录' : '折叠本轮回答目录';
+    }
+    const allSelfs = Array.from(container.querySelectorAll('.tree-item-self'));
+    const idx = allSelfs.indexOf(uSelf);
+    if (idx >= 0) {
+      const { targets } = this.getTurnAnswerTargets(allSelfs, idx);
+      this.applyTurnTargetsFolded(targets, folded);
+    }
+  }
+
+  toggleSingleOutlineTurn(container, userTree) {
+    if (!container || !userTree) return;
+    this._mutatingOutline = true;
+    try {
+      const nextFolded = !userTree.classList.contains('is-gpt-turn-folded');
+      this.setSingleOutlineTurnFolded(container, userTree, nextFolded);
+    } finally {
+      this._mutatingOutline = false;
+    }
+    this.outlineRail?.scheduleLayout();
+  }
+
+  handleOutlineFoldAllClick(_nativeFoldBtn) {
+    const outlineLeaf = this.app.workspace.getLeavesOfType('outline')[0];
+    const container = outlineLeaf?.view?.containerEl?.querySelector('.view-content');
+    if (!container || container.offsetParent === null) return false;
+
+    const turnBtns = container.querySelectorAll('.gpt-turn-collapse-btn');
+    if (!turnBtns.length) return false;
+
+    const turnTrees = Array.from(turnBtns)
+      .map((b) => b.closest('.tree-item'))
+      .filter(Boolean);
+    const shouldFoldAll = turnTrees.some((t) => !t.classList.contains('is-gpt-turn-folded'));
+
+    this._mutatingOutline = true;
+    try {
+      for (const t of turnTrees) {
+        this.setSingleOutlineTurnFolded(container, t, shouldFoldAll);
+      }
+    } finally {
+      this._mutatingOutline = false;
+    }
+    this.outlineRail?.scheduleLayout();
+    return true;
   }
 
   openLightbox(src, alt) {
@@ -4728,6 +4925,8 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.outlineRail = null;
     this.centerTabBar?.destroy();
     this.centerTabBar = null;
+    this.rightWakePill?.remove();
+    this.rightWakePill = null;
 
     for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
       leaf.view?.containerEl?.classList.remove('is-chatgpt-export-view', 'show-raw-props');

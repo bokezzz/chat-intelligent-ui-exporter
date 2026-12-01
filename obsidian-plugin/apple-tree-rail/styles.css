@@ -990,12 +990,12 @@ body.theme-dark.has-apple-fluid-dock.is-fullwidth-view-mode:not(.gpt-pin-left-si
 /* Constant-geometry GPU layer for Right Outline Drawer (aligned at top: 48px symmetric with Left Explorer!) */
 body.has-apple-fluid-dock:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split {
   position: absolute !important;
-  right: 22px !important;
+  right: 20px !important;
   top: 48px !important;
   bottom: 24px !important;
-  width: 254px !important;
-  min-width: 254px !important;
-  max-width: 254px !important;
+  width: 266px !important;
+  min-width: 266px !important;
+  max-width: 266px !important;
   display: flex !important;
   z-index: 20 !important;
   transform-origin: right center;
@@ -1018,6 +1018,55 @@ body.has-apple-fluid-dock.is-split-pane-mode:not(.gpt-pin-right-sidebar) .worksp
   transition:
     transform 185ms cubic-bezier(0.32, 0.72, 0, 1),
     opacity 140ms ease-out !important;
+}
+
+/* Right-edge wake capsule handle: appears quietly when right outline drawer is collapsed! */
+.apple-right-wake-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translate3d(10px, -50%, 0);
+  width: 24px;
+  height: 48px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 999px;
+  background-color: var(--apple-dock-fill);
+  border: 1px solid var(--apple-rim-hi) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06) !important;
+  color: var(--apple-tabs-muted-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 36;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 140ms ease,
+    box-shadow 160ms ease;
+}
+
+body.has-apple-fluid-dock.is-centered-markdown-active.is-apple-right-drawer-closed:not(.is-split-pane-mode):not(.gpt-pin-right-sidebar) .apple-right-wake-pill {
+  opacity: 0.58;
+  transform: translate3d(0, -50%, 0);
+  pointer-events: auto;
+}
+
+body.has-apple-fluid-dock.is-centered-markdown-active.is-apple-right-drawer-closed:not(.is-split-pane-mode):not(.gpt-pin-right-sidebar) .apple-right-wake-pill:hover {
+  opacity: 1;
+  color: var(--apple-tabs-active-fg);
+  transform: translate3d(-2px, -50%, 0) scale(1.04);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1) !important;
+}
+
+body.has-apple-fluid-dock.is-centered-markdown-active.is-apple-right-drawer-closed:not(.is-split-pane-mode):not(.gpt-pin-right-sidebar) .apple-right-wake-pill:active {
+  transform: translate3d(-1px, -50%, 0) scale(0.95);
 }
 
 /* Frameless sidebars use interactive SVG rails & trackpad/wheel — hide intrusive vertical scrollbar bars! */
@@ -1448,25 +1497,29 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
   z-index: 12 !important;
   pointer-events: auto !important;
   cursor: pointer !important;
-  opacity: 0;
+  color: var(--text-faint, #86868b);
+  opacity: 0.48;
   transition: opacity 140ms ease, background-color 120ms ease, color 120ms ease;
 }
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self .collapse-icon svg.svg-icon {
   width: 10px !important;
   height: 10px !important;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.mod-right-split .workspace-leaf-content[data-type="outline"]:hover .tree-item-self .collapse-icon {
-  opacity: 0.36;
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item.is-collapsed > .tree-item-self .collapse-icon svg.svg-icon,
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self .collapse-icon.is-collapsed svg.svg-icon {
+  transform: rotate(-90deg);
 }
 
-.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item.is-collapsed > .tree-item-self .collapse-icon {
-  opacity: 0.58;
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item.is-collapsed > .tree-item-self .collapse-icon,
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item.is-gpt-turn-folded > .tree-item-self .collapse-icon {
+  opacity: 0.72;
 }
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self:hover .collapse-icon {
-  opacity: 0.78;
+  opacity: 0.85;
 }
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self .collapse-icon:hover {
@@ -1537,6 +1590,21 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-assistant-item,
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.gpt-outline-root-h1 {
   display: none !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item:has(> .gpt-outline-root-h1) > .tree-item-children {
+  display: block !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item.is-hidden-by-turn-fold,
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-self.is-hidden-by-turn-fold {
+  display: none !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item.is-flattened-by-turn-fold > .tree-item-children {
+  display: block !important;
+  margin-inline-start: 0 !important;
+  padding-inline-start: 0 !important;
 }
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item:has(> .gpt-outline-assistant-item) > .tree-item-children,

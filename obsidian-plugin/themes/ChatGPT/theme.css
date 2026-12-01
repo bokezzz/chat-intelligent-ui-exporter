@@ -573,10 +573,10 @@ body:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-split > .workspace-lea
 
 body:not(.gpt-pin-right-sidebar) .workspace-split.mod-right-split:not(.is-sidedock-collapsed) {
   position: absolute;
-  right: 22px;
+  right: 20px;
   top: 48px;
   bottom: 24px;
-  width: 254px !important;
+  width: 266px !important;
   z-index: 20;
   background-color: transparent !important;
   border: none !important;
