@@ -1711,7 +1711,7 @@ body.styled-scrollbars .mod-right-split ::-webkit-scrollbar-thumb:hover,
    Part 5: Shared-Runtime `chatgpt-card` Native Host (Isolated Layout Subtree)
    ========================================================================== */
 .gpt-dil-card-host {
-  margin: 1.15em 0;
+  margin: 0 0 1.2em 0;
   width: 100%;
   contain: layout style;
 }
