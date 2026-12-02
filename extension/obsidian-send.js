@@ -299,8 +299,8 @@
   async function writeSyncJob(vault, folder, job, log = () => {}) {
     const meta = job.meta || {};
     const subParts = safePath(folder || meta.subfolder || '');
-    const prevParts = meta.previousSubfolder ? safePath(meta.previousSubfolder) : null;
-    const isMigrating = !!(prevParts && meta.folderName && prevParts.join('/') !== subParts.join('/'));
+    const prevParts = meta.previousSubfolder ? safePath(meta.previousSubfolder) : subParts;
+    const prevFolderName = meta.previousFolderName || meta.folderName || '';
     let dir = await getDirByPath(vault, subParts, true);
     const candidates = [syncFolderName(meta), plainSegment(syncFolderName(meta), safeSegment(meta.conversationId, 'ChatGPT'))];
     let name, home;
@@ -309,12 +309,13 @@
       try {home = await dir.getDirectoryHandle(name, {create: true});break;}
       catch (e) {if (e?.name !== 'TypeError' || i === candidates.length - 1) throw e;log(t('obs.badName', name));}
     }
-    // If migrating from an old subfolder, copy any existing files (and read previous metadata) first.
+    const isMigrating = !!(prevFolderName && (prevParts.join('/') !== subParts.join('/') || prevFolderName !== name));
+    // If migrating to a new subfolder or renaming the folder after a title change, copy existing files first.
     let existing = await readJsonFile(home, 'metadata.json');
     if (isMigrating) {
       try {
         const oldParent = await getDirByPath(vault, prevParts, false);
-        const oldDir = await oldParent.getDirectoryHandle(meta.folderName, {create: false});
+        const oldDir = await oldParent.getDirectoryHandle(prevFolderName, {create: false});
         if (!existing) existing = await readJsonFile(oldDir, 'metadata.json');
         await copyDirRecursive(oldDir, home);
       } catch {}
@@ -376,8 +377,8 @@
     bytes += metaJson.length;
     let migratedFrom = null;
     if (isMigrating) {
-      const removed = await removeDirIfExists(vault, prevParts, meta.folderName);
-      if (removed) migratedFrom = [...prevParts, meta.folderName].join('/');
+      const removed = await removeDirIfExists(vault, prevParts, prevFolderName);
+      if (removed) migratedFrom = [...prevParts, prevFolderName].join('/');
     }
     return {name, notePath, files: job.files.length, bytes, renamed, skipped: null, migratedFrom, metadata};
   }

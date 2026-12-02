@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.3.6';
+  const version='1.3.7';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -1022,15 +1022,18 @@
     const category=syncStore.getChatCategory(conversationId);
     const targetSubfolder=AutoSync.resolveSubfolder(v.autoSyncSubfolder||'ChatGPT-Raw',category);
     const previousSubfolder=existing?.subfolder&&existing.subfolder!==targetSubfolder?existing.subfolder:'';
-    const effectiveForce=force||!!previousSubfolder;
+    const titleChanged=!!(existing?.folderName&&existing?.title&&syncState.title&&existing.title!==syncState.title);
+    const effectiveForce=force||!!previousSubfolder||titleChanged;
     if(!effectiveForce&&existing&&AutoSync.isStaleUpdate(existing,updatedAt))return {skipped:'stale'};
     if(!effectiveForce&&existing?.status==='synced'&&existing?.contentHash===contentHash)return {skipped:'unchanged'};
     const id=crypto.randomUUID();
+    const createdDate=rawCreated?new Date(rawCreated>1e12?rawCreated:rawCreated*1000):new Date();
     const jobPayload={
       meta:{
         mode:'sync',interactive,force:effectiveForce,conversationId:syncState.conversationId,
-        title:Settings.fileBase(v,{title:syncState.title}),rawTitle:syncState.title,
-        folderName:existing?.folderName||'',subfolder:targetSubfolder,baseSubfolder:v.autoSyncSubfolder||'ChatGPT-Raw',
+        title:Settings.fileBase(v,{title:syncState.title,date:createdDate}),rawTitle:syncState.title,
+        folderName:titleChanged?'':(existing?.folderName||''),previousFolderName:existing?.folderName||'',
+        subfolder:targetSubfolder,baseSubfolder:v.autoSyncSubfolder||'ChatGPT-Raw',
         previousSubfolder,category,
         source:syncState.url,version,exportedAt:new Date().toISOString(),
         createdAt,updatedAt,contentHash,
@@ -1116,7 +1119,7 @@
     $('syncCatInput')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addInlineCategory();}});
     if(resident){
       const domSig=()=>{const nodes=onScreen('[data-message-id],[data-chatgpt-search-message-ids]').filter(n=>!n.closest('[hidden],[aria-hidden="true"]'));
-        const last=nodes.at(-1);return `${nodes.length}|${lastMessage()||''}|${(last?.textContent||'').length}`;};
+        const last=nodes.at(-1);return `${document.title}|${nodes.length}|${lastMessage()||''}|${(last?.textContent||'').length}`;};
       syncWatcher=AutoSync.createWatcher({
         doc:document,win:window,
         getConversationId:()=>target().id||'',

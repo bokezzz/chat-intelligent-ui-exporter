@@ -415,6 +415,26 @@ test('writeSyncJob migrates an existing synced chat folder to a new category sub
   // Old folder removed cleanly.
   assert.equal(vault.dirs.get('ChatGPT-Raw').dirs.has(first.name), false);
 
+  // Rename conversation title in the same subfolder -> creates renamed folder, preserves assets, removes old folder.
+  const renamed = await ob.writeSyncJob(vault, 'ChatGPT-Raw/408/OS', {
+    meta: {
+      mode: 'sync', force: true, conversationId: convId, title: 'Virtual Memory Notes', rawTitle: 'Virtual Memory Notes',
+      folderName: '', previousFolderName: first.name, subfolder: 'ChatGPT-Raw/408/OS', category: '408/OS',
+      source: `https://chatgpt.com/c/${convId}`, version: '1.3.7',
+      updatedAt: '2026-11-27T10:05:00.000Z', contentHash: hash, messageCount: 1, messageIds: ['m1'],
+    },
+    md: '# Virtual Memory Notes\n\nPaging\n',
+    files: [],
+  });
+  assert.notEqual(renamed.name, first.name);
+  assert.equal(renamed.name, 'Virtual Memory Notes (mig-8765)');
+  assert.equal(renamed.migratedFrom, `ChatGPT-Raw/408/OS/${first.name}`);
+  assert.equal(renamed.metadata.title, 'Virtual Memory Notes');
+  assert.equal(renamed.metadata.folder_name, 'Virtual Memory Notes (mig-8765)');
+  assert.equal(renamed.metadata.sync_version, 3);
+  assert.equal(await at(vault, `ChatGPT-Raw/408/OS/${renamed.name}/assets/pic.png`).text(), 'img');
+  assert.equal(vault.dirs.get('ChatGPT-Raw').dirs.get('408').dirs.get('OS').dirs.has(first.name), false);
+
   // SyncStore category management and per-chat binding.
   const store = AutoSync.createSyncStore();
   await store.ready;
