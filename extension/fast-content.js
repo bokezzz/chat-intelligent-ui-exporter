@@ -1,5 +1,5 @@
 (function mount(again={}){
-  const version='1.3.7';
+  const version='1.3.8';
   // On chatgpt.com the manifest keeps this script in every tab (resident.js says so): the two
   // buttons beside the input box are always there and open the sidebar. Injected by hand (tests,
   // the live bundle) the sidebar opens at once, and injecting it again shows or hides it.
@@ -1022,16 +1022,19 @@
     const category=syncStore.getChatCategory(conversationId);
     const targetSubfolder=AutoSync.resolveSubfolder(v.autoSyncSubfolder||'ChatGPT-Raw',category);
     const previousSubfolder=existing?.subfolder&&existing.subfolder!==targetSubfolder?existing.subfolder:'';
-    const titleChanged=!!(existing?.folderName&&existing?.title&&syncState.title&&existing.title!==syncState.title);
+    const existingDateMatch=existing?.folderName?.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    const createdDate=existingDateMatch?new Date(`${existingDateMatch[1]}T12:00:00`):(rawCreated?new Date(rawCreated>1e12?rawCreated:rawCreated*1000):new Date());
+    const formattedTitle=Settings.fileBase(v,{title:syncState.title,date:createdDate});
+    const desiredFolder=sender.syncFolderName({title:formattedTitle,conversationId:syncState.conversationId});
+    const titleChanged=!!(existing?.folderName&&desiredFolder&&existing.folderName!==desiredFolder);
     const effectiveForce=force||!!previousSubfolder||titleChanged;
     if(!effectiveForce&&existing&&AutoSync.isStaleUpdate(existing,updatedAt))return {skipped:'stale'};
     if(!effectiveForce&&existing?.status==='synced'&&existing?.contentHash===contentHash)return {skipped:'unchanged'};
     const id=crypto.randomUUID();
-    const createdDate=rawCreated?new Date(rawCreated>1e12?rawCreated:rawCreated*1000):new Date();
     const jobPayload={
       meta:{
         mode:'sync',interactive,force:effectiveForce,conversationId:syncState.conversationId,
-        title:Settings.fileBase(v,{title:syncState.title,date:createdDate}),rawTitle:syncState.title,
+        title:formattedTitle,rawTitle:syncState.title,
         folderName:titleChanged?'':(existing?.folderName||''),previousFolderName:existing?.folderName||'',
         subfolder:targetSubfolder,baseSubfolder:v.autoSyncSubfolder||'ChatGPT-Raw',
         previousSubfolder,category,
