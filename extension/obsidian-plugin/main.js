@@ -2517,10 +2517,22 @@ class RailController {
       }
     };
 
+    this.onContainerScroll = () => {
+      if (this._inAutoScroll) return;
+      if (this.plugin && !this.plugin._unloaded) {
+        this.plugin.scheduleOutlineDecorate();
+      } else if (typeof this.scheduleLayout === 'function') {
+        this.scheduleLayout();
+      } else if (typeof this.scheduleRender === 'function') {
+        this.scheduleRender();
+      }
+    };
+
     this.container.addEventListener('pointerenter', this.onPointerEnter, { passive: true });
     this.container.addEventListener('pointermove', this.onPointerMove, { passive: true });
     this.container.addEventListener('pointerleave', this.onPointerLeave, { passive: true });
     this.container.addEventListener('click', this.onContainerClick, { passive: true });
+    this.container.addEventListener('scroll', this.onContainerScroll, { passive: true });
     this.hitStrip.addEventListener('pointerdown', this.onPointerDown);
     this.hitStrip.addEventListener('pointerup', this.onPointerUp);
     this.hitStrip.addEventListener('pointercancel', this.onPointerUp);
@@ -2672,7 +2684,19 @@ class RailController {
 
     const scrollTop = this.container.scrollTop;
     const scrollLeft = this.container.scrollLeft;
-    const totalH = Math.max(this.container.scrollHeight, cRect.height);
+    let contentBottom = 0;
+    for (const child of this.container.children) {
+      if (
+        child === this.svg ||
+        child === this.hitStrip ||
+        child.classList?.contains('drop-indicator')
+      ) {
+        continue;
+      }
+      const b = child.offsetTop + child.offsetHeight;
+      if (b > contentBottom) contentBottom = b;
+    }
+    const totalH = Math.max(contentBottom + 24, cRect.height);
     const totalW = Math.max(this.container.scrollWidth, cRect.width);
 
     if (totalW !== this.lastSvgW || totalH !== this.lastSvgH) {
@@ -2873,6 +2897,7 @@ class RailController {
     this.container.removeEventListener('pointermove', this.onPointerMove);
     this.container.removeEventListener('pointerleave', this.onPointerLeave);
     this.container.removeEventListener('click', this.onContainerClick);
+    this.container.removeEventListener('scroll', this.onContainerScroll);
     this.hitStrip?.removeEventListener('pointerdown', this.onPointerDown);
     this.hitStrip?.removeEventListener('pointerup', this.onPointerUp);
     this.hitStrip?.removeEventListener('pointercancel', this.onPointerUp);
@@ -2895,11 +2920,15 @@ function stripHeadingMd(s) {
 }
 
 class OutlineRailController {
-  constructor(app, container) {
+  constructor(app, container, plugin = null) {
     this.app = app;
     this.container = container;
+    this.plugin = plugin;
     this.pointerY = null;
+    this.isPointerInside = false;
     this.isDragging = false;
+    this._inAutoScroll = false;
+    this.lastTrackedHDom = null;
     this.previewEl = null;
 
     this.cachedRectLeft = 0;
@@ -2957,12 +2986,14 @@ class OutlineRailController {
     this.container.append(this.svg, this.hitStrip);
 
     this.onPointerEnter = () => {
+      this.isPointerInside = true;
       const r = this.container.getBoundingClientRect();
       this.cachedRectLeft = r.left;
       this.cachedRectTop = r.top;
     };
 
     this.onPointerMove = (e) => {
+      this.isPointerInside = true;
       const relX = e.clientX - this.cachedRectLeft;
       if (!this.isDragging && relX > 48) {
         if (this.pointerY !== null) {
@@ -2977,6 +3008,7 @@ class OutlineRailController {
     };
 
     this.onPointerLeave = () => {
+      this.isPointerInside = false;
       if (!this.isDragging && this.pointerY !== null) {
         this.pointerY = null;
         this.scheduleWaveUpdate();
@@ -3019,10 +3051,22 @@ class OutlineRailController {
       }
     };
 
+    this.onContainerScroll = () => {
+      if (this._inAutoScroll) return;
+      if (this.plugin && !this.plugin._unloaded) {
+        this.plugin.scheduleOutlineDecorate();
+      } else if (typeof this.scheduleLayout === 'function') {
+        this.scheduleLayout();
+      } else if (typeof this.scheduleRender === 'function') {
+        this.scheduleRender();
+      }
+    };
+
     this.container.addEventListener('pointerenter', this.onPointerEnter, { passive: true });
     this.container.addEventListener('pointermove', this.onPointerMove, { passive: true });
     this.container.addEventListener('pointerleave', this.onPointerLeave, { passive: true });
     this.container.addEventListener('click', this.onContainerClick, { passive: true });
+    this.container.addEventListener('scroll', this.onContainerScroll, { passive: true });
     this.hitStrip.addEventListener('pointerdown', this.onPointerDown);
     this.hitStrip.addEventListener('pointerup', this.onPointerUp);
     this.hitStrip.addEventListener('pointercancel', this.onPointerUp);
@@ -3135,7 +3179,19 @@ class OutlineRailController {
     this.cachedRectTop = cRect.top;
 
     const scrollTop = this.container.scrollTop;
-    const totalH = Math.max(this.container.scrollHeight, cRect.height);
+    let contentBottom = 0;
+    for (const child of this.container.children) {
+      if (
+        child === this.svg ||
+        child === this.hitStrip ||
+        child.classList?.contains('drop-indicator')
+      ) {
+        continue;
+      }
+      const b = child.offsetTop + child.offsetHeight;
+      if (b > contentBottom) contentBottom = b;
+    }
+    const totalH = Math.max(contentBottom + 28, cRect.height);
     const totalW = Math.max(this.container.scrollWidth, cRect.width);
 
     if (totalW !== this.lastSvgW || totalH !== this.lastSvgH) {
@@ -3144,6 +3200,16 @@ class OutlineRailController {
       this.svg.setAttribute('width', String(totalW));
       this.svg.setAttribute('height', String(totalH));
       this.hitStrip.style.height = `${totalH}px`;
+    }
+
+    const outlineLeaf = this.app.workspace.getLeavesOfType('outline')[0];
+    const cachedList = outlineLeaf?.view?.cachedHeadingDom;
+    const selfToHDom = new Map();
+    if (Array.isArray(cachedList)) {
+      for (let i = 0; i < cachedList.length; i++) {
+        const hd = cachedList[i];
+        if (hd?.selfEl) selfToHDom.set(hd.selfEl, hd);
+      }
     }
 
     const mdView = this.getActiveMainMarkdownView();
@@ -3163,24 +3229,32 @@ class OutlineRailController {
       if (r.height === 0 || r.width === 0) continue;
 
       const centerY = Math.round((r.top + r.bottom) / 2 - cRect.top + scrollTop) + 0.5;
-      const inner = el.querySelector('.tree-item-inner');
-      const rawTitle = el.dataset.gptOrigLabel || inner?.textContent?.trim() || '';
-      const normRaw = stripHeadingMd(rawTitle);
+      const hd = selfToHDom.get(el) || null;
 
       let matchedLine = -1;
       let matchedLevel = 2;
-      for (let k = hCursor; k < allHeadings.length; k++) {
-        if (stripHeadingMd(allHeadings[k].heading) === normRaw) {
-          matchedLine = allHeadings[k].position.start.line;
-          matchedLevel = allHeadings[k].level;
-          hCursor = k + 1;
-          break;
+
+      if (hd?.heading) {
+        matchedLine = hd.heading.position?.start?.line ?? -1;
+        matchedLevel = hd.heading.level ?? 2;
+      } else {
+        const inner = el.querySelector('.tree-item-inner');
+        const rawTitle = el.dataset.gptOrigLabel || inner?.textContent?.trim() || '';
+        const normRaw = stripHeadingMd(rawTitle);
+        for (let k = hCursor; k < allHeadings.length; k++) {
+          if (stripHeadingMd(allHeadings[k].heading) === normRaw) {
+            matchedLine = allHeadings[k].position.start.line;
+            matchedLevel = allHeadings[k].level;
+            hCursor = k + 1;
+            break;
+          }
         }
       }
 
       const isQuestion = el.classList.contains('gpt-outline-user-item');
       rows.push({
         el,
+        hDom: hd,
         centerY,
         startLine: matchedLine,
         level: matchedLevel,
@@ -3210,34 +3284,174 @@ class OutlineRailController {
     this.updateActiveReadingRow(true);
   }
 
-  /* O(log N) pure in-memory line lookup via `view.currentMode.getScroll()` — 0 DOM queries! */
+  /* Find the true visible target virtual heading across all 100+ headings (even unmounted ones!) */
+  findTargetVirtualHeading(outlineLeaf, scrollLine, atDocBottom) {
+    const cachedList = outlineLeaf?.view?.cachedHeadingDom;
+    if (!Array.isArray(cachedList) || !cachedList.length) return null;
+
+    const targetFile =
+      outlineLeaf?.view?.file ||
+      this.plugin?.centerTabBar?.currentMainLeaf?.view?.file ||
+      this.app.workspace.getActiveFile();
+    const isExport = Boolean(
+      this.plugin?.settings?.enableConversationView &&
+        targetFile &&
+        this.plugin.isPathChatGptFast(targetFile.path)
+    );
+    const globalIdx = this.plugin?.buildOutlineGlobalIndex?.(outlineLeaf, targetFile, isExport) || null;
+    const foldedSet = isExport && targetFile ? this.plugin?.foldedTurnsByFile?.get(targetFile.path) : null;
+
+    const isHDomVisible = (hd) => {
+      if (!hd) return false;
+      let p = hd.parent;
+      while (p) {
+        if (p.collapsed) return false;
+        p = p.parent;
+      }
+      if (globalIdx) {
+        const meta = globalIdx.hDomMetaMap.get(hd);
+        if (meta) {
+          if (meta.isRootH1 || meta.isAssistant) return false;
+          if (!meta.isUser && meta.turnNo > 0 && foldedSet?.has(meta.turnNo)) return false;
+        }
+      }
+      return true;
+    };
+
+    if (atDocBottom) {
+      for (let i = cachedList.length - 1; i >= 0; i--) {
+        if (isHDomVisible(cachedList[i])) return cachedList[i];
+      }
+      return null;
+    }
+
+    const probeLine = scrollLine + 3.2;
+    let best = null;
+    let firstVisible = null;
+    for (let i = 0; i < cachedList.length; i++) {
+      const hd = cachedList[i];
+      if (!isHDomVisible(hd)) continue;
+      if (!firstVisible) firstVisible = hd;
+      const sl = hd.heading?.position?.start?.line ?? -1;
+      if (sl >= 0 && sl <= probeLine) {
+        best = hd;
+      } else if (sl > probeLine) {
+        break;
+      }
+    }
+    return best || firstVisible;
+  }
+
+  /* Smart Virtual TOC Auto-Follow + O(N) In-Memory Scroll-Spy */
   updateActiveReadingRow(forceRedraw = false) {
-    if (!this.rows.length) return;
     const mdView = this.getActiveMainMarkdownView();
     const scrollLine = mdView?.currentMode?.getScroll?.();
+    const outlineLeaf = this.app.workspace.getLeavesOfType('outline')[0];
+    const outlineView = outlineLeaf?.view;
 
     let nextActive = null;
 
     if (typeof scrollLine === 'number') {
-      // Check if scrolled to very bottom of container
       const sc = this.boundScroller;
-      if (sc && sc.scrollHeight > sc.clientHeight + 20 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 16) {
-        nextActive = this.rows[this.rows.length - 1];
-      } else {
-        const probeLine = scrollLine + 3.2;
-        for (let i = 0; i < this.rows.length; i++) {
-          const sl = this.rows[i].startLine;
-          if (sl >= 0 && sl <= probeLine) {
-            nextActive = this.rows[i];
-          } else if (sl > probeLine) {
-            break;
+      const atDocBottom = Boolean(
+        sc && sc.scrollHeight > sc.clientHeight + 20 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 16
+      );
+
+      const targetHDom = this.findTargetVirtualHeading(outlineLeaf, scrollLine, atDocBottom);
+
+      if (targetHDom) {
+        const canAutoScroll =
+          !this.isPointerInside &&
+          !this.isDragging &&
+          !this._inAutoScroll &&
+          !outlineView?.searchQuery &&
+          this.container.clientHeight > 80;
+
+        if (canAutoScroll && (targetHDom !== this.lastTrackedHDom || !forceRedraw)) {
+          const selfEl = targetHDom.selfEl;
+          const isMountedAndVisible = Boolean(selfEl?.isConnected && selfEl.offsetHeight > 0);
+
+          if (!isMountedAndVisible) {
+            const inf = outlineView?.tree?.infinityScroll;
+            if (inf && typeof inf.findElementTop === 'function') {
+              this._inAutoScroll = true;
+              try {
+                inf.compute?.(true);
+                const itemTop = inf.findElementTop(targetHDom, inf.rootEl, inf.getRootTop?.() ?? 0);
+                if (typeof itemTop === 'number' && Number.isFinite(itemTop)) {
+                  const cHeight = this.container.clientHeight || 400;
+                  const maxScroll = Math.max(0, (this.container.scrollHeight || 0) - cHeight);
+                  const nextScroll = clamp(itemTop - cHeight * 0.38, 0, maxScroll);
+                  if (Math.abs(nextScroll - this.container.scrollTop) > 2) {
+                    this.container.scrollTop = nextScroll;
+                    inf.updateVirtualDisplay?.();
+                  }
+                }
+              } finally {
+                this._inAutoScroll = false;
+              }
+              this.lastTrackedHDom = targetHDom;
+              this.plugin?.decorateOutlineItems?.();
+              this.scheduleLayout();
+              return;
+            }
+          } else {
+            const cRect = this.container.getBoundingClientRect();
+            const iRect = selfEl.getBoundingClientRect();
+            const topEdge = cRect.top + 52;
+            const botEdge = cRect.bottom - 64;
+            if (iRect.top < topEdge || iRect.bottom > botEdge) {
+              const maxScroll = Math.max(0, this.container.scrollHeight - cRect.height);
+              const nextScroll = clamp(
+                this.container.scrollTop + (iRect.top - cRect.top) - cRect.height * 0.38,
+                0,
+                maxScroll
+              );
+              if (Math.abs(nextScroll - this.container.scrollTop) > 4) {
+                this._inAutoScroll = true;
+                try {
+                  this.container.scrollTop = nextScroll;
+                  outlineView?.tree?.infinityScroll?.updateVirtualDisplay?.();
+                } finally {
+                  this._inAutoScroll = false;
+                }
+                this.lastTrackedHDom = targetHDom;
+                this.plugin?.decorateOutlineItems?.();
+                this.scheduleLayout();
+                return;
+              }
+            }
+            this.lastTrackedHDom = targetHDom;
           }
         }
-        if (!nextActive) nextActive = this.rows[0];
+
+        if (this.rows.length) {
+          nextActive =
+            this.rows.find((r) => r.hDom === targetHDom || r.el === targetHDom.selfEl) || null;
+        }
       }
-    } else {
+
+      if (!nextActive && this.rows.length) {
+        if (atDocBottom) {
+          nextActive = this.rows[this.rows.length - 1];
+        } else {
+          const probeLine = scrollLine + 3.2;
+          for (let i = 0; i < this.rows.length; i++) {
+            const sl = this.rows[i].startLine;
+            if (sl >= 0 && sl <= probeLine) {
+              nextActive = this.rows[i];
+            } else if (sl > probeLine) {
+              break;
+            }
+          }
+          if (!nextActive) nextActive = this.rows[0];
+        }
+      }
+    } else if (this.rows.length) {
       nextActive = this.rows.find((r) => r.el.classList.contains('is-active')) || this.rows[0];
     }
+
+    if (!this.rows.length) return;
 
     const changed = nextActive !== this.activeRow;
     if (!changed && !forceRedraw) return;
@@ -3344,6 +3558,7 @@ class OutlineRailController {
     this.container.removeEventListener('pointermove', this.onPointerMove);
     this.container.removeEventListener('pointerleave', this.onPointerLeave);
     this.container.removeEventListener('click', this.onContainerClick);
+    this.container.removeEventListener('scroll', this.onContainerScroll);
     this.hitStrip?.removeEventListener('pointerdown', this.onPointerDown);
     this.hitStrip?.removeEventListener('pointerup', this.onPointerUp);
     this.hitStrip?.removeEventListener('pointercancel', this.onPointerUp);
@@ -3365,6 +3580,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
 
     this.controllers = new Map();
     this.questionSnippetsCache = new Map();
+    this.foldedTurnsByFile = new Map();
     this.structureCache = new Map();
     this.chatFileFlagCache = new Map();
     this.shadowWrappers = new Set();
@@ -4505,7 +4721,9 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     if (this.settings.enableTreeRail) {
       if (!this.outlineRail || this.outlineRail.container !== container || !container.isConnected) {
         this.outlineRail?.destroy();
-        this.outlineRail = new OutlineRailController(this.app, container);
+        this.outlineRail = new OutlineRailController(this.app, container, this);
+      } else {
+        this.outlineRail.plugin = this;
       }
     } else if (this.outlineRail) {
       this.outlineRail.destroy();
@@ -4555,6 +4773,87 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     });
   }
 
+  getFoldedTurnSet(filePath) {
+    if (!filePath) return null;
+    let set = this.foldedTurnsByFile.get(filePath);
+    if (!set) {
+      set = new Set();
+      this.foldedTurnsByFile.set(filePath, set);
+    }
+    return set;
+  }
+
+  buildOutlineGlobalIndex(outlineLeaf, targetFile, isExport) {
+    const cachedList = outlineLeaf?.view?.cachedHeadingDom;
+    if (!Array.isArray(cachedList) || !cachedList.length) return null;
+
+    const h1Heading =
+      isExport && targetFile
+        ? this.app.metadataCache.getFileCache(targetFile)?.headings?.find((h) => h.level === 1)?.heading?.trim()
+        : null;
+
+    const selfMetaMap = new Map();
+    const hDomMetaMap = new Map();
+    const turnHasHeadings = new Map();
+    let globalUserCount = 0;
+    let currentTurnNo = 0;
+
+    const metas = new Array(cachedList.length);
+    for (let i = 0; i < cachedList.length; i++) {
+      const hDom = cachedList[i];
+      const hText = String(hDom?.heading?.heading ?? '').trim();
+      const level = hDom?.heading?.level ?? 2;
+      const startLine = hDom?.heading?.position?.start?.line ?? -1;
+      const isRootH1 = Boolean(isExport && i === 0 && level === 1 && h1Heading && hText === h1Heading);
+      const isUser = Boolean(isExport && !isRootH1 && (hText === '我' || hText === 'You' || hText === 'User'));
+      const isAssistant = Boolean(
+        isExport && !isRootH1 && (hText === 'ChatGPT' || hText === 'Assistant')
+      );
+
+      let turnNo = currentTurnNo;
+      if (isUser) {
+        globalUserCount++;
+        currentTurnNo = globalUserCount;
+        turnNo = currentTurnNo;
+        turnHasHeadings.set(turnNo, false);
+      } else if (isExport && !isRootH1 && !isAssistant && currentTurnNo > 0) {
+        turnHasHeadings.set(currentTurnNo, true);
+      }
+
+      const meta = {
+        index: i,
+        hDom,
+        hText,
+        level,
+        startLine,
+        isRootH1,
+        isUser,
+        isAssistant,
+        turnNo,
+        wrapsLaterQuestion: false
+      };
+      metas[i] = meta;
+      if (hDom) hDomMetaMap.set(hDom, meta);
+      if (hDom?.selfEl) selfMetaMap.set(hDom.selfEl, meta);
+    }
+
+    if (isExport && globalUserCount > 0) {
+      for (let i = 0; i < metas.length; i++) {
+        const m = metas[i];
+        if (m.isUser || m.isRootH1) continue;
+        for (let j = i + 1; j < metas.length; j++) {
+          if (metas[j].level <= m.level) break;
+          if (metas[j].isUser) {
+            m.wrapsLaterQuestion = true;
+            break;
+          }
+        }
+      }
+    }
+
+    return { cachedList, metas, selfMetaMap, hDomMetaMap, turnHasHeadings, h1Heading };
+  }
+
   decorateOutlineItems() {
     const outlineLeaf = this.app.workspace.getLeavesOfType('outline')[0];
     const container = outlineLeaf?.view?.containerEl?.querySelector('.view-content');
@@ -4569,7 +4868,6 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     );
 
     if (!isExport && !this._outlineWasDecorated) {
-      // Still attach full hover tooltips for single-line truncated headings on normal notes
       const items = container.querySelectorAll('.tree-item-self');
       for (const item of items) {
         if (!item.title) {
@@ -4583,56 +4881,77 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this._mutatingOutline = true;
     try {
       const snippets = targetFile ? this.questionSnippetsCache.get(targetFile.path) || [] : [];
+      const globalIdx = this.buildOutlineGlobalIndex(outlineLeaf, targetFile, isExport);
+      const foldedSet = isExport && targetFile ? this.getFoldedTurnSet(targetFile.path) : null;
       const h1Heading =
-        isExport && targetFile
+        globalIdx?.h1Heading ??
+        (isExport && targetFile
           ? this.app.metadataCache.getFileCache(targetFile)?.headings?.find((h) => h.level === 1)?.heading?.trim()
-          : null;
+          : null);
 
-      let userIdx = 0;
+      let fallbackUserIdx = 0;
       let checkedFirst = false;
       const items = container.querySelectorAll('.tree-item-self');
 
       for (const item of items) {
         const inner = item.querySelector('.tree-item-inner');
         if (!inner) continue;
+        const treeEl = item.closest('.tree-item');
 
         if (!isExport) {
           item.querySelector('.gpt-turn-collapse-btn')?.remove();
-          const pTree = item.closest('.tree-item');
-          pTree?.classList.remove('is-gpt-turn-folded', 'is-hidden-by-turn-fold');
-          if (item.dataset.gptOrigLabel) {
-            inner.textContent = item.dataset.gptOrigLabel;
-            delete item.dataset.gptOrigLabel;
-            delete inner.dataset.gptRenderedQ;
-          }
+          treeEl?.classList.remove(
+            'is-gpt-turn-folded',
+            'is-hidden-by-turn-fold',
+            'is-flattened-by-turn-fold'
+          );
           item.classList.remove(
+            'is-hidden-by-turn-fold',
             'gpt-outline-user-item',
             'gpt-outline-assistant-item',
             'gpt-outline-root-h1'
           );
+          if (item.dataset.gptOrigLabel) {
+            inner.textContent = item.dataset.gptOrigLabel;
+            delete item.dataset.gptOrigLabel;
+            delete inner.dataset.gptRenderedQ;
+            delete item.dataset.gptTurnNo;
+          }
           const t = inner.textContent.trim();
           if (t) item.title = t;
           continue;
         }
 
-        const rawLabel = item.dataset.gptOrigLabel || inner.textContent.trim();
+        const meta = globalIdx?.selfMetaMap.get(item) || null;
+        const rawLabel = meta?.hText || item.dataset.gptOrigLabel || inner.textContent.trim();
 
-        // Hide redundant top-level H1 row when already shown in the centered top tab pill
-        if (!checkedFirst) {
-          checkedFirst = true;
-          if (h1Heading && rawLabel === h1Heading) {
-            item.dataset.gptOrigLabel = rawLabel;
-            item.classList.add('gpt-outline-root-h1');
-            continue;
-          }
+        const isRootH1 = meta
+          ? meta.isRootH1
+          : !checkedFirst && ((checkedFirst = true), Boolean(h1Heading && rawLabel === h1Heading));
+
+        if (isRootH1) {
+          item.dataset.gptOrigLabel = rawLabel;
+          item.classList.add('gpt-outline-root-h1');
+          continue;
         }
+        checkedFirst = true;
 
-        if (rawLabel === '我' || rawLabel === 'You' || rawLabel === 'User') {
+        const isUser = meta
+          ? meta.isUser
+          : rawLabel === '我' || rawLabel === 'You' || rawLabel === 'User';
+        const isAssistant = meta
+          ? meta.isAssistant
+          : rawLabel === 'ChatGPT' || rawLabel === 'Assistant';
+
+        if (isUser) {
           item.dataset.gptOrigLabel = rawLabel;
           item.classList.add('gpt-outline-user-item');
-          const qText = snippets[userIdx] || `提问 ${userIdx + 1}`;
-          const turnNo = userIdx + 1;
-          userIdx++;
+          item.classList.remove('is-hidden-by-turn-fold');
+          treeEl?.classList.remove('is-hidden-by-turn-fold', 'is-flattened-by-turn-fold');
+
+          const turnNo = meta?.turnNo || ++fallbackUserIdx;
+          item.dataset.gptTurnNo = String(turnNo);
+          const qText = snippets[turnNo - 1] || `提问 ${turnNo}`;
           item.title = `Q${turnNo} · ${qText}`;
 
           if (inner.dataset.gptRenderedQ !== `${turnNo}:${qText}`) {
@@ -4644,14 +4963,65 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
             inner.appendChild(badge);
             inner.appendChild(document.createTextNode(qText));
           }
-        } else if (rawLabel === 'ChatGPT' || rawLabel === 'Assistant') {
+
+          if (globalIdx) {
+            const hasSub = Boolean(globalIdx.turnHasHeadings.get(turnNo));
+            let foldBtn = item.querySelector(':scope > .gpt-turn-collapse-btn');
+            if (hasSub) {
+              if (!foldBtn) {
+                foldBtn = document.createElement('div');
+                foldBtn.className = 'tree-item-icon collapse-icon gpt-turn-collapse-btn';
+                foldBtn.innerHTML = OUTLINE_TURN_CHEVRON_SVG;
+                foldBtn.addEventListener('click', (ev) => {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  const tNo = Number(item.dataset.gptTurnNo || 0);
+                  this.toggleSingleOutlineTurn(container, treeEl, tNo, targetFile?.path);
+                });
+                item.prepend(foldBtn);
+              }
+              const folded = Boolean(foldedSet?.has(turnNo));
+              treeEl?.classList.toggle('is-gpt-turn-folded', folded);
+              foldBtn.classList.toggle('is-collapsed', folded);
+              foldBtn.title = folded ? '展开本轮回答目录' : '折叠本轮回答目录';
+            } else {
+              foldBtn?.remove();
+              treeEl?.classList.remove('is-gpt-turn-folded');
+            }
+          }
+        } else if (isAssistant) {
           item.dataset.gptOrigLabel = rawLabel;
           item.classList.add('gpt-outline-assistant-item');
+          if (meta && meta.turnNo > 0) {
+            const folded = Boolean(foldedSet?.has(meta.turnNo));
+            if (meta.wrapsLaterQuestion) {
+              item.classList.toggle('is-hidden-by-turn-fold', folded);
+              treeEl?.classList.toggle('is-flattened-by-turn-fold', folded);
+              treeEl?.classList.remove('is-hidden-by-turn-fold');
+            } else if (treeEl) {
+              treeEl.classList.toggle('is-hidden-by-turn-fold', folded);
+            }
+          }
         } else {
           item.title = rawLabel;
+          if (meta && meta.turnNo > 0) {
+            const folded = Boolean(foldedSet?.has(meta.turnNo));
+            if (meta.wrapsLaterQuestion) {
+              item.classList.toggle('is-hidden-by-turn-fold', folded);
+              treeEl?.classList.toggle('is-flattened-by-turn-fold', folded);
+              treeEl?.classList.remove('is-hidden-by-turn-fold');
+            } else if (treeEl) {
+              treeEl.classList.toggle('is-hidden-by-turn-fold', folded);
+              item.classList.remove('is-hidden-by-turn-fold');
+            } else {
+              item.classList.toggle('is-hidden-by-turn-fold', folded);
+            }
+          }
         }
       }
-      if (isExport) {
+
+      // DOM-only fallback when `cachedHeadingDom` is unavailable
+      if (isExport && !globalIdx) {
         const allSelfs = Array.from(container.querySelectorAll('.tree-item-self'));
         for (let idx = 0; idx < allSelfs.length; idx++) {
           const uSelf = allSelfs[idx];
@@ -4670,7 +5040,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
               foldBtn.addEventListener('click', (ev) => {
                 ev.preventDefault();
                 ev.stopPropagation();
-                this.toggleSingleOutlineTurn(container, uTree);
+                this.toggleSingleOutlineTurn(container, uTree, 0, targetFile?.path);
               });
               uSelf.prepend(foldBtn);
             }
@@ -4692,6 +5062,51 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     }
   }
 
+  refreshVirtualOutlineAfterFold(outlineLeafArg = null, targetFileArg = null) {
+    const outlineLeaf = outlineLeafArg || this.app.workspace.getLeavesOfType('outline')[0];
+    const targetFile =
+      targetFileArg ||
+      outlineLeaf?.view?.file ||
+      this.centerTabBar?.currentMainLeaf?.view?.file ||
+      this.app.workspace.getActiveFile();
+    const isExport = Boolean(
+      this.settings.enableConversationView && targetFile && this.isPathChatGptFast(targetFile.path)
+    );
+    if (isExport && outlineLeaf && targetFile) {
+      const globalIdx = this.buildOutlineGlobalIndex(outlineLeaf, targetFile, true);
+      const foldedSet = this.getFoldedTurnSet(targetFile.path);
+      if (globalIdx) {
+        for (const m of globalIdx.metas) {
+          if (
+            !m.isUser &&
+            !m.isRootH1 &&
+            !m.wrapsLaterQuestion &&
+            (m.hDom?.vChildren?.children?.length || 0) > 0 &&
+            typeof m.hDom.setCollapsed === 'function'
+          ) {
+            const want = Boolean(foldedSet?.has(m.turnNo));
+            if (Boolean(m.hDom.collapsed) !== want) {
+              m.hDom.setCollapsed(want, true);
+            }
+          }
+        }
+      }
+    }
+    const inf = outlineLeaf?.view?.tree?.infinityScroll;
+    const container = outlineLeaf?.view?.containerEl?.querySelector('.view-content');
+    if (inf) {
+      inf.invalidateAll?.();
+      inf.compute?.(true);
+      if (container) {
+        const maxSc = Math.max(0, container.scrollHeight - container.clientHeight);
+        if (container.scrollTop > maxSc) container.scrollTop = maxSc;
+      }
+      inf.updateVirtualDisplay?.();
+    }
+    this.decorateOutlineItems();
+    this.outlineRail?.scheduleLayout();
+  }
+
   /* Collect all heading rows between Q_k and Q_{k+1} across arbitrary H1/H2 nesting! */
   getTurnAnswerTargets(allSelfs, startUserIdx) {
     const targets = [];
@@ -4704,8 +5119,6 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         hasVisibleHeadings = true;
       }
       const tree = s.closest('.tree-item');
-      // If this `.tree-item` contains a subsequent `Q` question inside its subtree,
-      // only hide its own `.tree-item-self` row and flatten its children indent; otherwise hide the whole `.tree-item`!
       const wrapsLaterQuestion = Boolean(tree?.querySelector('.gpt-outline-user-item'));
       targets.push({ selfEl: s, treeEl: tree, wrapsLaterQuestion });
     }
@@ -4742,8 +5155,16 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     }
   }
 
-  toggleSingleOutlineTurn(container, userTree) {
-    if (!container || !userTree) return;
+  toggleSingleOutlineTurn(container, userTree, turnNo = 0, filePath = '') {
+    if (!container) return;
+    if (turnNo > 0 && filePath) {
+      const foldedSet = this.getFoldedTurnSet(filePath);
+      if (foldedSet.has(turnNo)) foldedSet.delete(turnNo);
+      else foldedSet.add(turnNo);
+      this.refreshVirtualOutlineAfterFold();
+      return;
+    }
+    if (!userTree) return;
     this._mutatingOutline = true;
     try {
       const nextFolded = !userTree.classList.contains('is-gpt-turn-folded');
@@ -4758,6 +5179,33 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     const outlineLeaf = this.app.workspace.getLeavesOfType('outline')[0];
     const container = outlineLeaf?.view?.containerEl?.querySelector('.view-content');
     if (!container || container.offsetParent === null) return false;
+
+    const targetFile =
+      outlineLeaf?.view?.file ||
+      this.centerTabBar?.currentMainLeaf?.view?.file ||
+      this.app.workspace.getActiveFile();
+    const isExport = Boolean(
+      this.settings.enableConversationView && targetFile && this.isPathChatGptFast(targetFile.path)
+    );
+    if (!isExport || !targetFile) return false;
+
+    const globalIdx = this.buildOutlineGlobalIndex(outlineLeaf, targetFile, true);
+    if (globalIdx) {
+      const foldableTurns = [];
+      for (const [tNo, hasSub] of globalIdx.turnHasHeadings.entries()) {
+        if (hasSub) foldableTurns.push(tNo);
+      }
+      if (!foldableTurns.length) return false;
+      const foldedSet = this.getFoldedTurnSet(targetFile.path);
+      const shouldFoldAll = foldableTurns.some((tNo) => !foldedSet.has(tNo));
+      if (shouldFoldAll) {
+        for (const tNo of foldableTurns) foldedSet.add(tNo);
+      } else {
+        foldedSet.clear();
+      }
+      this.refreshVirtualOutlineAfterFold();
+      return true;
+    }
 
     const turnBtns = container.querySelectorAll('.gpt-turn-collapse-btn');
     if (!turnBtns.length) return false;

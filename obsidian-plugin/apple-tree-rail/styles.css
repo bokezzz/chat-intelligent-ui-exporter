@@ -965,6 +965,8 @@ body.has-apple-fluid-dock:not(.gpt-pin-left-sidebar) .workspace-split.mod-left-s
   left: 66px !important;
   top: 48px !important;
   bottom: 24px !important;
+  height: auto !important;
+  max-height: calc(100% - 72px) !important;
   width: 262px !important;
   min-width: 262px !important;
   max-width: 262px !important;
@@ -1025,6 +1027,8 @@ body.has-apple-fluid-dock:not(.gpt-pin-right-sidebar) .workspace-split.mod-right
   right: 20px !important;
   top: 48px !important;
   bottom: 24px !important;
+  height: auto !important;
+  max-height: calc(100% - 72px) !important;
   width: 266px !important;
   min-width: 266px !important;
   max-width: 266px !important;
@@ -1101,14 +1105,7 @@ body.has-apple-fluid-dock.is-centered-markdown-active.is-apple-right-drawer-clos
   transform: translate3d(-1px, -50%, 0) scale(0.95);
 }
 
-/* Frameless sidebars use interactive SVG rails & trackpad/wheel — hide intrusive vertical scrollbar bars! */
-.mod-left-split .nav-files-container,
-.mod-left-split .search-result-container,
-.mod-left-split .view-content,
-.mod-right-split .view-content {
-  scrollbar-width: none !important;
-}
-
+/* Frameless sidebars: completely invisible scrollbar at rest, ultra-thin 3.5px pill thumb on pane hover! */
 body.styled-scrollbars .mod-left-split .nav-files-container::-webkit-scrollbar,
 body.styled-scrollbars .mod-left-split .search-result-container::-webkit-scrollbar,
 body.styled-scrollbars .mod-left-split .view-content::-webkit-scrollbar,
@@ -1117,9 +1114,39 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
 .mod-left-split .search-result-container::-webkit-scrollbar,
 .mod-left-split .view-content::-webkit-scrollbar,
 .mod-right-split .view-content::-webkit-scrollbar {
-  width: 0 !important;
-  height: 0 !important;
-  display: none !important;
+  width: 3.5px !important;
+  height: 3.5px !important;
+  display: block !important;
+}
+
+body.styled-scrollbars .mod-left-split ::-webkit-scrollbar-track,
+body.styled-scrollbars .mod-right-split ::-webkit-scrollbar-track,
+.mod-left-split ::-webkit-scrollbar-track,
+.mod-right-split ::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+body.styled-scrollbars .mod-left-split ::-webkit-scrollbar-thumb,
+body.styled-scrollbars .mod-right-split ::-webkit-scrollbar-thumb,
+.mod-left-split ::-webkit-scrollbar-thumb,
+.mod-right-split ::-webkit-scrollbar-thumb {
+  background-color: transparent !important;
+  border-radius: 999px !important;
+  border: none !important;
+}
+
+body.styled-scrollbars .mod-left-split:hover ::-webkit-scrollbar-thumb,
+body.styled-scrollbars .mod-right-split:hover ::-webkit-scrollbar-thumb,
+.mod-left-split:hover ::-webkit-scrollbar-thumb,
+.mod-right-split:hover ::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb-bg, rgba(128, 128, 136, 0.2)) !important;
+}
+
+body.styled-scrollbars .mod-left-split ::-webkit-scrollbar-thumb:hover,
+body.styled-scrollbars .mod-right-split ::-webkit-scrollbar-thumb:hover,
+.mod-left-split ::-webkit-scrollbar-thumb:hover,
+.mod-right-split ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-active-thumb-bg, rgba(128, 128, 136, 0.38)) !important;
 }
 
 /* ==========================================================================
@@ -1197,18 +1224,6 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
 
 .nav-files-container .tree-item-self.is-rail-preview {
   color: var(--text-normal) !important;
-}
-
-.nav-files-container::-webkit-scrollbar {
-  width: 3px;
-}
-
-.nav-files-container::-webkit-scrollbar-thumb {
-  background-color: transparent;
-}
-
-.nav-files-container:hover::-webkit-scrollbar-thumb {
-  background-color: var(--gpt-rail-line, rgba(0, 0, 0, 0.12));
 }
 
 /* ==========================================================================
@@ -1452,7 +1467,7 @@ body.styled-scrollbars .mod-right-split .view-content::-webkit-scrollbar,
 
 .mod-right-split .workspace-leaf-content[data-type="outline"] .view-content {
   position: relative;
-  padding: 8px 6px 32px 26px !important;
+  padding: 8px 8px 36px 26px !important;
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0px,
