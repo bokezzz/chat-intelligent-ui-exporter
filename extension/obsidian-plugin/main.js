@@ -1,6 +1,17 @@
 'use strict';
 
-const { Plugin, PluginSettingTab, Setting, MarkdownView, MarkdownRenderer } = require('obsidian');
+const {
+  Plugin,
+  PluginSettingTab,
+  Setting,
+  MarkdownView,
+  MarkdownRenderer,
+  loadMathJax,
+  renderMath,
+  finishRenderMath
+} = require('obsidian');
+
+const OUTLINE_MATH_RE = /(?<!\\)\$\$(.+?)(?<!\\)\$\$|(?<!\\)\$([^\n$]+?)(?<!\\)\$/g;
 
 const DEFAULT_SETTINGS = {
   enableFluidChrome: true,
@@ -4854,6 +4865,73 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     return { cachedList, metas, selfMetaMap, hDomMetaMap, turnHasHeadings, h1Heading };
   }
 
+  renderOutlineMathInto(inner, rawHeading) {
+    if (!inner || !rawHeading || !rawHeading.includes('$')) {
+      if (inner?.dataset?.gptRenderedMath) delete inner.dataset.gptRenderedMath;
+      return false;
+    }
+    if (inner.dataset.gptRenderedMath === rawHeading && inner.querySelector('.apple-outline-math')) {
+      return false;
+    }
+    if (typeof renderMath !== 'function') return false;
+    if (typeof window === 'undefined' || !window.MathJax) {
+      if (!this._mathJaxLoading && typeof loadMathJax === 'function') {
+        this._mathJaxLoading = true;
+        loadMathJax()
+          .then(() => {
+            this._mathJaxLoading = false;
+            if (!this._unloaded) this.scheduleOutlineDecorate();
+          })
+          .catch(() => {
+            this._mathJaxLoading = false;
+          });
+      }
+      return false;
+    }
+
+    OUTLINE_MATH_RE.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let lastIdx = 0;
+    let matchedAny = false;
+    let m;
+
+    while ((m = OUTLINE_MATH_RE.exec(rawHeading)) !== null) {
+      if (m.index > lastIdx) {
+        const plain = rawHeading
+          .slice(lastIdx, m.index)
+          .replace(/\\\$/g, '$')
+          .replace(/[*_`~]/g, '');
+        if (plain) frag.appendChild(document.createTextNode(plain));
+      }
+      const tex = (m[1] ?? m[2] ?? '').trim();
+      if (tex) {
+        try {
+          const mathEl = renderMath(tex, false);
+          mathEl.classList.add('apple-outline-math');
+          frag.appendChild(mathEl);
+          matchedAny = true;
+        } catch (_) {
+          frag.appendChild(document.createTextNode(tex));
+        }
+      }
+      lastIdx = OUTLINE_MATH_RE.lastIndex;
+    }
+
+    if (!matchedAny) return false;
+
+    if (lastIdx < rawHeading.length) {
+      const tail = rawHeading
+        .slice(lastIdx)
+        .replace(/\\\$/g, '$')
+        .replace(/[*_`~]/g, '');
+      if (tail) frag.appendChild(document.createTextNode(tail));
+    }
+
+    inner.replaceChildren(frag);
+    inner.dataset.gptRenderedMath = rawHeading;
+    return true;
+  }
+
   decorateOutlineItems() {
     const outlineLeaf = this.app.workspace.getLeavesOfType('outline')[0];
     const container = outlineLeaf?.view?.containerEl?.querySelector('.view-content');
@@ -4866,19 +4944,10 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     const isExport = Boolean(
       this.settings.enableConversationView && targetFile && this.isPathChatGptFast(targetFile.path)
     );
-
-    if (!isExport && !this._outlineWasDecorated) {
-      const items = container.querySelectorAll('.tree-item-self');
-      for (const item of items) {
-        if (!item.title) {
-          const t = item.querySelector('.tree-item-inner')?.textContent?.trim();
-          if (t) item.title = t;
-        }
-      }
-      return;
-    }
+    const hasSearchQuery = Boolean(outlineLeaf?.view?.searchQuery);
 
     this._mutatingOutline = true;
+    let anyMathRendered = false;
     try {
       const snippets = targetFile ? this.questionSnippetsCache.get(targetFile.path) || [] : [];
       const globalIdx = this.buildOutlineGlobalIndex(outlineLeaf, targetFile, isExport);
@@ -4897,32 +4966,40 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         const inner = item.querySelector('.tree-item-inner');
         if (!inner) continue;
         const treeEl = item.closest('.tree-item');
+        const meta = globalIdx?.selfMetaMap.get(item) || null;
 
         if (!isExport) {
-          item.querySelector('.gpt-turn-collapse-btn')?.remove();
-          treeEl?.classList.remove(
-            'is-gpt-turn-folded',
-            'is-hidden-by-turn-fold',
-            'is-flattened-by-turn-fold'
-          );
-          item.classList.remove(
-            'is-hidden-by-turn-fold',
-            'gpt-outline-user-item',
-            'gpt-outline-assistant-item',
-            'gpt-outline-root-h1'
-          );
-          if (item.dataset.gptOrigLabel) {
-            inner.textContent = item.dataset.gptOrigLabel;
-            delete item.dataset.gptOrigLabel;
-            delete inner.dataset.gptRenderedQ;
-            delete item.dataset.gptTurnNo;
+          if (this._outlineWasDecorated) {
+            item.querySelector('.gpt-turn-collapse-btn')?.remove();
+            treeEl?.classList.remove(
+              'is-gpt-turn-folded',
+              'is-hidden-by-turn-fold',
+              'is-flattened-by-turn-fold'
+            );
+            item.classList.remove(
+              'is-hidden-by-turn-fold',
+              'gpt-outline-user-item',
+              'gpt-outline-assistant-item',
+              'gpt-outline-root-h1'
+            );
+            if (item.dataset.gptOrigLabel) {
+              inner.textContent = item.dataset.gptOrigLabel;
+              delete item.dataset.gptOrigLabel;
+              delete inner.dataset.gptRenderedQ;
+              delete item.dataset.gptTurnNo;
+            }
           }
-          const t = inner.textContent.trim();
-          if (t) item.title = t;
+          const rawHeading = meta?.hText || '';
+          if (hasSearchQuery) {
+            delete inner.dataset.gptRenderedMath;
+          } else if (rawHeading && this.renderOutlineMathInto(inner, rawHeading)) {
+            anyMathRendered = true;
+          }
+          const tipText = (rawHeading || inner.textContent || '').replace(/\$/g, '').trim();
+          if (tipText && item.title !== tipText) item.title = tipText;
           continue;
         }
 
-        const meta = globalIdx?.selfMetaMap.get(item) || null;
         const rawLabel = meta?.hText || item.dataset.gptOrigLabel || inner.textContent.trim();
 
         const isRootH1 = meta
@@ -5003,7 +5080,12 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
             }
           }
         } else {
-          item.title = rawLabel;
+          if (hasSearchQuery) {
+            delete inner.dataset.gptRenderedMath;
+          } else if (rawLabel && this.renderOutlineMathInto(inner, rawLabel)) {
+            anyMathRendered = true;
+          }
+          item.title = rawLabel.replace(/\$/g, '');
           if (meta && meta.turnNo > 0) {
             const folded = Boolean(foldedSet?.has(meta.turnNo));
             if (meta.wrapsLaterQuestion) {
@@ -5059,6 +5141,11 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       this._outlineWasDecorated = isExport;
     } finally {
       this._mutatingOutline = false;
+    }
+    if (anyMathRendered && typeof finishRenderMath === 'function') {
+      try {
+        finishRenderMath();
+      } catch (_) {}
     }
   }
 

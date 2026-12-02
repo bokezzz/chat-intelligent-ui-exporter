@@ -1582,6 +1582,21 @@ body.styled-scrollbars .mod-right-split ::-webkit-scrollbar-thumb:hover,
   white-space: nowrap;
 }
 
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-inner mjx-container.apple-outline-math {
+  font-size: 0.94em !important;
+  margin: 0 0.06em !important;
+  white-space: nowrap !important;
+  color: inherit !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-inner mjx-container.apple-outline-math mjx-math {
+  white-space: nowrap !important;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-inner mjx-container.apple-outline-math mjx-break {
+  display: none !important;
+}
+
 /* Crisp uniform 13px step per heading level */
 .mod-right-split .workspace-leaf-content[data-type="outline"] .tree-item-children {
   margin-inline-start: 0 !important;
