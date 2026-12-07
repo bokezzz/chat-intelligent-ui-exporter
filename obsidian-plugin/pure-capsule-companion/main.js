@@ -3061,18 +3061,27 @@ class OutlineRailController {
       } catch (_) {}
       const nearest = this.findNearestRow(this.pointerY);
       this.clearPreview();
-      if (nearest?.el) nearest.el.click();
+      if (nearest?.el) {
+        nearest.el.click();
+        this.applyOutlineJumpPadding(nearest.el);
+      }
       this.scheduleScrollSpy();
     };
 
     this.onContainerClick = (e) => {
-      if (e.target instanceof Element && e.target.closest('.collapse-icon')) {
+      if (!(e.target instanceof Element)) return;
+      if (e.target.closest('.collapse-icon')) {
         const refresh = () => {
           if (typeof this.scheduleLayout === 'function') this.scheduleLayout();
           else if (typeof this.scheduleRender === 'function') this.scheduleRender();
         };
         refresh();
         setTimeout(refresh, 160);
+        return;
+      }
+      const selfEl = e.target.closest('.tree-item-self');
+      if (selfEl && this.container.contains(selfEl)) {
+        this.applyOutlineJumpPadding(selfEl);
       }
     };
 
@@ -3129,6 +3138,43 @@ class OutlineRailController {
       if (l.containerEl?.offsetParent !== null) return l.view;
     }
     return leaves[0]?.view || null;
+  }
+
+  /* Add 38px breathing room below the top 22px fade mask when jumping via Outline TOC */
+  applyOutlineJumpPadding(clickedSelfEl) {
+    const padPx = 38;
+    const row = this.rows.find((r) => r.el === clickedSelfEl);
+    const targetLine = row?.startLine ?? -1;
+
+    const adjust = () => {
+      const mdView = this.getActiveMainMarkdownView();
+      if (!mdView || mdView.getMode?.() !== 'preview') return;
+      const renderer = mdView.previewMode?.renderer;
+      const previewEl = renderer?.previewEl;
+      if (!previewEl) return;
+
+      let targetEl = previewEl.querySelector('.is-flashing');
+      if (!targetEl && targetLine >= 0 && Array.isArray(renderer.sections)) {
+        const sec = renderer.sections.find(
+          (s) => s?.el?.isConnected && (s.start?.line === targetLine || s.lineStart === targetLine)
+        );
+        if (sec) targetEl = sec.el;
+      }
+      if (!targetEl) return;
+
+      const pRect = previewEl.getBoundingClientRect();
+      const tRect = targetEl.getBoundingClientRect();
+      const relTop = tRect.top - pRect.top;
+      if (relTop >= -24 && relTop < padPx - 2) {
+        previewEl.scrollTop = Math.max(0, previewEl.scrollTop - (padPx - relTop));
+        renderer.updateVirtualDisplay?.();
+      }
+    };
+
+    requestAnimationFrame(() => {
+      adjust();
+      setTimeout(adjust, 90);
+    });
   }
 
   clearPreview() {
