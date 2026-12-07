@@ -550,10 +550,12 @@ class ReadingAnnotatorController {
     this.summaryOpen = false;
     this.summaryTab = 'list'; // 'list' | 'ai'
     this.summaryFilter = 'all'; // 'all' | 'notes' | 'qa' | colorId
-    this.docChatHistories = new Map(); // filePath -> Array<{ role, content, images? }>
+    this.docChatHistories = new Map(); // filePath -> Array<{ role, content, displayText?, images?, anchor? }>
     this.docPendingImages = []; // Array<dataUrl>
     this.qaPendingImages = []; // Array<dataUrl>
+    this.docAiCurrentAnchor = null; // { line, heading, snippet }
     this.docAiAbortCtrl = null;
+    this._historyLoaded = false;
     this.selTimer = null;
     this._badgeTimer = null;
     this._toastTimer = null;
@@ -563,7 +565,100 @@ class ReadingAnnotatorController {
 
     this.mountUI();
     this.bindEvents();
+    this.hydrateAiHistories();
     this.scheduleSummaryBadgeUpdate();
+  }
+
+  async hydrateAiHistories() {
+    if (this._historyLoaded || !this.plugin?.loadAiHistoryStore) return;
+    this._historyLoaded = true;
+    try {
+      const store = await this.plugin.loadAiHistoryStore();
+      for (const [path, list] of Object.entries(store || {})) {
+        if (Array.isArray(list) && list.length) {
+          this.docChatHistories.set(path, list);
+        }
+      }
+      if (this.summaryOpen && this.summaryTab === 'ai') {
+        this.renderDocAiMessages();
+      }
+    } catch (_) {}
+  }
+
+  persistAiHistories() {
+    if (!this.plugin?.saveAiHistoryStore) return;
+    const out = {};
+    for (const [path, list] of this.docChatHistories.entries()) {
+      if (!Array.isArray(list) || !list.length) continue;
+      // Persist compact text + location anchor (skip heavy base64 images to keep file tiny)
+      out[path] = list
+        .filter((m) => !m.streaming)
+        .slice(-40)
+        .map((m) => ({
+          role: m.role,
+          content: typeof m.content === 'string' ? m.content : m.displayText || '（含图片提问）',
+          displayText: m.displayText || (typeof m.content === 'string' ? m.content : '（含图片提问）'),
+          hasImages: Array.isArray(m.images) && m.images.length > 0 ? m.images.length : undefined,
+          anchor: m.anchor || undefined,
+          error: m.error || undefined
+        }));
+    }
+    this.plugin.saveAiHistoryStore(out);
+  }
+
+  captureReadingAnchor(targetEl = null) {
+    const mdView = this.getActiveMainMarkdownView();
+    if (!mdView?.file) return null;
+    const secs = mdView.previewMode?.renderer?.sections;
+    const previewEl = mdView.previewMode?.renderer?.previewEl;
+    let line = 0;
+    let snippet = '';
+
+    if (targetEl && Array.isArray(secs)) {
+      const sec = this.findSectionForNode(mdView, targetEl);
+      if (sec) {
+        line = typeof sec.lineStart === 'number' ? sec.lineStart : sec.start?.line ?? 0;
+        snippet = normalizeWs(sec.el?.textContent || '').trim().slice(0, 600);
+      }
+    } else if (previewEl && Array.isArray(secs)) {
+      const pTop = previewEl.getBoundingClientRect().top + 56;
+      for (let i = 0; i < secs.length; i++) {
+        const s = secs[i];
+        if (!s?.el?.isConnected) continue;
+        const r = s.el.getBoundingClientRect();
+        if (r.bottom >= pTop) {
+          line = typeof s.lineStart === 'number' ? s.lineStart : s.start?.line ?? 0;
+          snippet = normalizeWs(s.el.textContent || '').trim().slice(0, 600);
+          break;
+        }
+      }
+    } else if (mdView.editor) {
+      line = mdView.editor.getCursor?.()?.line ?? 0;
+    }
+
+    let heading = '';
+    const headings = this.app.metadataCache.getFileCache(mdView.file)?.headings || [];
+    for (const h of headings) {
+      const hLine = h.position?.start?.line ?? -1;
+      if (hLine <= line) {
+        heading = String(h.heading || '').replace(/\$/g, '').replace(/[*_`~]/g, '').trim();
+      } else {
+        break;
+      }
+    }
+    return { line, heading, snippet };
+  }
+
+  jumpToDocAnchor(anchor) {
+    if (!anchor || typeof anchor.line !== 'number') return;
+    const mdView = this.getActiveMainMarkdownView();
+    if (!mdView) return;
+    if (mdView.getMode?.() === 'preview') {
+      mdView.previewMode?.renderer?.applyScroll?.(anchor.line, { highlight: true, center: true });
+    } else if (mdView.editor) {
+      mdView.editor.setCursor({ line: anchor.line, ch: 0 });
+      mdView.editor.scrollIntoView({ from: { line: anchor.line, ch: 0 }, to: { line: anchor.line, ch: 0 } }, true);
+    }
   }
 
   mountUI() {
@@ -2625,11 +2720,13 @@ class ReadingAnnotatorController {
     if (tab === 'ai' || tab === 'list') {
       this.summaryTab = tab;
     }
+    this.docAiCurrentAnchor = this.captureReadingAnchor(anchorPoint?.targetEl || null);
     this.syncSummaryTabUI();
     this.positionSummaryDrawer(anchorPoint);
     this.summaryEl.classList.add('is-open');
 
     if (this.summaryTab === 'ai') {
+      await this.hydrateAiHistories();
       this.renderDocAiMessages();
       setTimeout(() => this.docAiInputEl?.focus(), 40);
       // Update badge count silently without blocking or flickering AI pane
@@ -2710,7 +2807,10 @@ class ReadingAnnotatorController {
   clearDocAiChat() {
     this.abortDocAiStream();
     const { file } = this.getDocChatHistoryForActiveFile();
-    if (file) this.docChatHistories.set(file.path, []);
+    if (file) {
+      this.docChatHistories.set(file.path, []);
+      this.persistAiHistories();
+    }
     this.renderDocAiMessages();
   }
 
@@ -2775,6 +2875,19 @@ class ReadingAnnotatorController {
     }
 
     for (const msg of history) {
+      if (msg.role === 'user' && msg.anchor && (msg.anchor.heading || typeof msg.anchor.line === 'number')) {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'pc-ai-anchor-pill';
+        const locLabel = msg.anchor.heading
+          ? `${msg.anchor.heading} · L${msg.anchor.line + 1}`
+          : `第 ${msg.anchor.line + 1} 行`;
+        pill.textContent = `⌖ ${locLabel}`;
+        pill.title = '点击跳回提问时的原文位置';
+        pill.addEventListener('click', () => this.jumpToDocAnchor(msg.anchor));
+        this.docAiMessagesEl.appendChild(pill);
+      }
+
       const item = document.createElement('div');
       item.className = `pc-qa-msg is-${msg.role}`;
       if (msg.error) item.classList.add('is-error');
@@ -2793,6 +2906,11 @@ class ReadingAnnotatorController {
             grid.appendChild(im);
           }
           body.appendChild(grid);
+        } else if (msg.hasImages) {
+          const tag = document.createElement('div');
+          tag.className = 'pc-ai-img-saved-tag';
+          tag.textContent = `[附图 ×${msg.hasImages}]`;
+          body.appendChild(tag);
         }
         const txt = msg.displayText ?? (typeof msg.content === 'string' ? msg.content : '');
         if (txt) {
@@ -2857,16 +2975,36 @@ class ReadingAnnotatorController {
       .trim();
     const truncated = cleaned.length > 12000 ? cleaned.slice(0, 12000) + '\n…（后文已截断）' : cleaned;
 
+    // Capture current reading location so long notes always include the exact section being read
+    const anchor = this.captureReadingAnchor(null) || this.docAiCurrentAnchor || null;
+    let localCtx = '';
+    if (anchor && typeof anchor.line === 'number') {
+      const lines = rawNote.split('\n');
+      const s = Math.max(0, anchor.line - 12);
+      const e = Math.min(lines.length, anchor.line + 28);
+      localCtx = lines
+        .slice(s, e)
+        .join('\n')
+        .replace(/```chatgpt-card[\s\S]*?```/g, '[交互卡片]')
+        .replace(/```ui-card[\s\S]*?```/g, '[交互卡片]')
+        .trim();
+      if (localCtx.length > 2600) localCtx = localCtx.slice(0, 2600) + '…';
+    }
+
     const sysBase =
       String(this.plugin.settings?.aiSystemPrompt || '').trim() ||
       '你是一位严谨、清晰、耐心的学习助教。请结合用户提供的笔记原文与上下文，用自然易懂的简体中文解答疑问；涉及数学公式请使用标准 LaTeX（行内 $...$，独立公式 $$...$$）。';
-    const systemMsg = `${sysBase}\n\n以下是用户当前正在阅读的笔记《${file.basename}》内容：\n---\n${truncated}\n---`;
+    const anchorPart = localCtx
+      ? `\n\n用户当前正在阅读的位置${anchor?.heading ? `（章节：${anchor.heading}）` : ''}附近原文：\n---\n${localCtx}\n---`
+      : '';
+    const systemMsg = `${sysBase}${anchorPart}\n\n以下是用户当前正在阅读的笔记《${file.basename}》全文参考：\n---\n${truncated}\n---`;
 
     history.push({
       role: 'user',
       content: buildMultimodalContent(text, images),
       displayText: text,
-      images
+      images,
+      anchor: anchor ? { line: anchor.line, heading: anchor.heading } : undefined
     });
     const assistantMsg = { role: 'assistant', content: '', streaming: true };
     history.push(assistantMsg);
@@ -2917,6 +3055,7 @@ class ReadingAnnotatorController {
         this.docAiAbortCtrl = null;
         this.updateDocAiSendBtnState(false);
       }
+      this.persistAiHistories();
       this.renderDocAiMessages();
     }
   }

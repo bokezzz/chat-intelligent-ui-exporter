@@ -6247,7 +6247,13 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
           item
             .setTitle('AI 伴读问答')
             .setIcon('sparkles')
-            .onClick(() => annot.openAiCompanion({ x: e.clientX, y: e.clientY }))
+            .onClick(() =>
+              annot.openAiCompanion({
+                x: e.clientX,
+                y: e.clientY,
+                targetEl: e.target instanceof Element ? e.target : null
+              })
+            )
         );
       }
       menu.addItem((item) =>
@@ -6329,6 +6335,30 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     if (/\/chat\/completions$/i.test(raw)) return raw.replace(/\/chat\/completions$/i, '/models');
     if (/\/models$/i.test(raw)) return raw;
     return `${raw}/models`;
+  }
+
+  getAiHistoryFilePath() {
+    const dir = this.manifest?.dir || '.obsidian/plugins/pure-capsule-companion';
+    return `${dir}/ai-history.json`;
+  }
+
+  async loadAiHistoryStore() {
+    try {
+      const p = this.getAiHistoryFilePath();
+      if (await this.app.vault.adapter.exists(p)) {
+        const raw = await this.app.vault.adapter.read(p);
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  async saveAiHistoryStore(storeObj) {
+    try {
+      const p = this.getAiHistoryFilePath();
+      await this.app.vault.adapter.write(p, JSON.stringify(storeObj || {}, null, 2));
+    } catch (_) {}
   }
 
   async setAiModel(modelId) {

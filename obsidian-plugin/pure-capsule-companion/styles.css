@@ -4240,6 +4240,42 @@ body.theme-dark .pc-hover-qa-tag.is-a {
   display: block;
 }
 
+.pc-ai-img-saved-tag {
+  font-size: 11px;
+  color: var(--apple-tabs-muted-fg);
+  margin-bottom: 3px;
+}
+
+/* Per-Note Tracked Location Pill above User Prompt */
+.pc-ai-anchor-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  align-self: flex-end;
+  max-width: 82%;
+  height: 20px;
+  padding: 0 8px !important;
+  margin: 0 0 -8px 0 !important;
+  border-radius: 999px !important;
+  border: 0.5px solid var(--apple-rim-lo) !important;
+  background-color: transparent !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  font-size: 10.5px !important;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none !important;
+  opacity: 0.78;
+  transition: opacity 130ms ease, background-color 130ms ease, color 130ms ease;
+}
+
+.pc-ai-anchor-pill:hover {
+  opacity: 1;
+  background-color: var(--apple-tabs-track-fill) !important;
+  color: var(--apple-tabs-active-fg) !important;
+}
+
 .pc-qa-msg-body mjx-container.pc-note-math,
 .pc-summary-qa-val mjx-container.pc-note-math {
   font-size: 0.94em !important;
