@@ -28,6 +28,57 @@ const ICON_QUESTION = `<svg viewBox="0 0 16 16" width="13.5" height="13.5" fill=
 const ICON_SPARKLE = `<svg viewBox="0 0 16 16" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 9.4 6.2 13.4 7.6 9.4 9 8 13 6.6 9 2.6 7.6 6.6 6.2 8 2.2Z"/></svg>`;
 const ICON_SEND = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5V3.5"/><path d="m4.2 7.2 3.8-3.7 3.8 3.7"/></svg>`;
 const ICON_STOP = `<svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor"><rect x="3.5" y="3.5" width="9" height="9" rx="2"/></svg>`;
+const ICON_IMAGE = `<svg viewBox="0 0 16 16" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="2.8" width="11.6" height="10.4" rx="2"/><circle cx="5.8" cy="6.2" r="1.1"/><path d="m2.5 11.2 3.2-3.1 2.4 2.3 1.9-1.8 3.5 3.2"/></svg>`;
+
+function compressImageFileToDataUrl(file, maxEdge = 1600, quality = 0.86) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.onload = () => {
+      const rawUrl = String(reader.result || '');
+      const img = new Image();
+      img.onerror = () => resolve(rawUrl);
+      img.onload = () => {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h || (w <= maxEdge && h <= maxEdge && file.size < 650 * 1024)) {
+          resolve(rawUrl);
+          return;
+        }
+        const scale = Math.min(1, maxEdge / Math.max(w, h));
+        const cw = Math.max(1, Math.round(w * scale));
+        const ch = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, cw, ch);
+        try {
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        } catch (_) {
+          resolve(rawUrl);
+        }
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function buildMultimodalContent(text, images) {
+  if (!Array.isArray(images) || images.length === 0) return String(text || '');
+  const parts = [];
+  const cleanText = String(text || '').trim();
+  parts.push({ type: 'text', text: cleanText || '请结合图片内容进行解答。' });
+  for (const url of images) {
+    if (url) parts.push({ type: 'image_url', image_url: { url } });
+  }
+  return parts;
+}
 
 function escapeHtmlAttr(str) {
   return String(str || '')
@@ -499,7 +550,9 @@ class ReadingAnnotatorController {
     this.summaryOpen = false;
     this.summaryTab = 'list'; // 'list' | 'ai'
     this.summaryFilter = 'all'; // 'all' | 'notes' | 'qa' | colorId
-    this.docChatHistories = new Map(); // filePath -> Array<{ role, content }>
+    this.docChatHistories = new Map(); // filePath -> Array<{ role, content, images? }>
+    this.docPendingImages = []; // Array<dataUrl>
+    this.qaPendingImages = []; // Array<dataUrl>
     this.docAiAbortCtrl = null;
     this.selTimer = null;
     this._badgeTimer = null;
@@ -807,12 +860,36 @@ class ReadingAnnotatorController {
     this.qaThreadEl = document.createElement('div');
     this.qaThreadEl.className = 'pc-qa-thread';
 
+    this.qaImgStripEl = document.createElement('div');
+    this.qaImgStripEl.className = 'pc-ai-img-strip';
+
     const followRow = document.createElement('div');
     followRow.className = 'pc-qa-followup-row';
+
+    this.qaImgInputEl = document.createElement('input');
+    this.qaImgInputEl.type = 'file';
+    this.qaImgInputEl.accept = 'image/*';
+    this.qaImgInputEl.multiple = true;
+    this.qaImgInputEl.style.display = 'none';
+    this.qaImgInputEl.addEventListener('change', async () => {
+      if (this.qaImgInputEl.files?.length) {
+        await this.addPendingImages('qa', Array.from(this.qaImgInputEl.files));
+        this.qaImgInputEl.value = '';
+      }
+    });
+
+    const qaImgBtn = document.createElement('button');
+    qaImgBtn.type = 'button';
+    qaImgBtn.className = 'pc-ai-attach-btn';
+    qaImgBtn.title = '上传图片（也支持 Ctrl+V 粘贴截图）';
+    qaImgBtn.innerHTML = ICON_IMAGE;
+    qaImgBtn.addEventListener('click', () => this.qaImgInputEl.click());
+
     this.qaFollowInputEl = document.createElement('input');
     this.qaFollowInputEl.type = 'text';
     this.qaFollowInputEl.className = 'pc-qa-followup-input';
-    this.qaFollowInputEl.placeholder = '继续追问（如：能举个具体例子吗？）';
+    this.qaFollowInputEl.placeholder = '继续追问或 Ctrl+V 贴图…';
+    this.qaFollowInputEl.addEventListener('paste', (e) => this.handleImagePaste(e, 'qa'));
     this.qaFollowInputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -828,8 +905,8 @@ class ReadingAnnotatorController {
     this.qaFollowSendBtn.title = '发送追问';
     this.qaFollowSendBtn.innerHTML = ICON_SEND;
     this.qaFollowSendBtn.addEventListener('click', () => this.sendQaFollowUp());
-    followRow.append(this.qaFollowInputEl, this.qaFollowSendBtn);
-    this.qaThreadWrapEl.append(this.qaThreadEl, followRow);
+    followRow.append(this.qaImgInputEl, qaImgBtn, this.qaFollowInputEl, this.qaFollowSendBtn);
+    this.qaThreadWrapEl.append(this.qaThreadEl, this.qaImgStripEl, followRow);
 
     // Footer
     const qaFooter = document.createElement('div');
@@ -991,10 +1068,32 @@ class ReadingAnnotatorController {
 
     const docAiComposer = document.createElement('div');
     docAiComposer.className = 'pc-ai-composer';
+    docAiComposer.addEventListener('dragover', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+        docAiComposer.classList.add('is-drag-over');
+      }
+    });
+    docAiComposer.addEventListener('dragleave', () => {
+      docAiComposer.classList.remove('is-drag-over');
+    });
+    docAiComposer.addEventListener('drop', async (e) => {
+      docAiComposer.classList.remove('is-drag-over');
+      const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith('image/'));
+      if (files.length) {
+        e.preventDefault();
+        await this.addPendingImages('doc', files);
+      }
+    });
+
+    this.docImgStripEl = document.createElement('div');
+    this.docImgStripEl.className = 'pc-ai-img-strip';
+
     this.docAiInputEl = document.createElement('textarea');
     this.docAiInputEl.className = 'pc-ai-input';
     this.docAiInputEl.rows = 1;
-    this.docAiInputEl.placeholder = '问点什么…';
+    this.docAiInputEl.placeholder = '问点什么…（支持 Ctrl+V 贴图）';
+    this.docAiInputEl.addEventListener('paste', (e) => this.handleImagePaste(e, 'doc'));
     this.docAiInputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -1004,6 +1103,28 @@ class ReadingAnnotatorController {
 
     const composerBar = document.createElement('div');
     composerBar.className = 'pc-ai-composer-bar';
+
+    const composerLeft = document.createElement('div');
+    composerLeft.className = 'pc-ai-composer-left';
+
+    this.docImgInputEl = document.createElement('input');
+    this.docImgInputEl.type = 'file';
+    this.docImgInputEl.accept = 'image/*';
+    this.docImgInputEl.multiple = true;
+    this.docImgInputEl.style.display = 'none';
+    this.docImgInputEl.addEventListener('change', async () => {
+      if (this.docImgInputEl.files?.length) {
+        await this.addPendingImages('doc', Array.from(this.docImgInputEl.files));
+        this.docImgInputEl.value = '';
+      }
+    });
+
+    const docImgBtn = document.createElement('button');
+    docImgBtn.type = 'button';
+    docImgBtn.className = 'pc-ai-attach-btn';
+    docImgBtn.title = '上传图片（也可直接 Ctrl+V 粘贴或拖入图片）';
+    docImgBtn.innerHTML = ICON_IMAGE;
+    docImgBtn.addEventListener('click', () => this.docImgInputEl.click());
 
     this.docAiModelTriggerBtn = document.createElement('button');
     this.docAiModelTriggerBtn.type = 'button';
@@ -1015,6 +1136,8 @@ class ReadingAnnotatorController {
       this.plugin?.openModelPicker?.(this.docAiModelTriggerBtn);
     });
 
+    composerLeft.append(this.docImgInputEl, docImgBtn, this.docAiModelTriggerBtn);
+
     this.docAiSendBtn = document.createElement('button');
     this.docAiSendBtn.type = 'button';
     this.docAiSendBtn.className = 'pc-qa-send-btn pc-ai-send-btn';
@@ -1022,8 +1145,8 @@ class ReadingAnnotatorController {
     this.docAiSendBtn.innerHTML = ICON_SEND;
     this.docAiSendBtn.addEventListener('click', () => this.handleDocAiSendClick());
 
-    composerBar.append(this.docAiModelTriggerBtn, this.docAiSendBtn);
-    docAiComposer.append(this.docAiInputEl, composerBar);
+    composerBar.append(composerLeft, this.docAiSendBtn);
+    docAiComposer.append(this.docImgStripEl, this.docAiInputEl, composerBar);
     this.summaryAiPaneEl.append(this.docAiMessagesEl, docAiComposer);
 
     this.summaryEl.append(sumHead, this.summaryListPaneEl, this.summaryAiPaneEl);
@@ -1915,6 +2038,8 @@ class ReadingAnnotatorController {
 
     this.editingQaCtx = Object.assign({}, ctx);
     this.qaChatHistory = [];
+    this.qaPendingImages = [];
+    this.renderPendingImageStrip('qa');
     this.qaThreadEl.replaceChildren();
     this.qaThreadWrapEl.classList.remove('is-open');
     this.qaFollowInputEl.value = '';
@@ -2064,23 +2189,90 @@ class ReadingAnnotatorController {
     await this.runQaAiStream(true);
   }
 
+  async handleImagePaste(e, scope) {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imgFiles = [];
+    for (const it of items) {
+      if (it.type && it.type.startsWith('image/')) {
+        const f = it.getAsFile?.();
+        if (f) imgFiles.push(f);
+      }
+    }
+    if (!imgFiles.length) return;
+    e.preventDefault();
+    await this.addPendingImages(scope, imgFiles);
+  }
+
+  async addPendingImages(scope, files) {
+    const arr = scope === 'qa' ? this.qaPendingImages : this.docPendingImages;
+    const remain = Math.max(0, 6 - arr.length);
+    if (!remain) {
+      this.showToast('单次最多附带 6 张图片');
+      return;
+    }
+    for (const f of files.slice(0, remain)) {
+      if (!f.type.startsWith('image/')) continue;
+      try {
+        const dataUrl = await compressImageFileToDataUrl(f);
+        if (dataUrl) arr.push(dataUrl);
+      } catch (_) {}
+    }
+    this.renderPendingImageStrip(scope);
+  }
+
+  renderPendingImageStrip(scope) {
+    const arr = scope === 'qa' ? this.qaPendingImages : this.docPendingImages;
+    const strip = scope === 'qa' ? this.qaImgStripEl : this.docImgStripEl;
+    if (!strip) return;
+    strip.replaceChildren();
+    strip.classList.toggle('has-images', arr.length > 0);
+    arr.forEach((url, idx) => {
+      const thumb = document.createElement('div');
+      thumb.className = 'pc-ai-img-thumb';
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = `image-${idx + 1}`;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'pc-ai-img-rm';
+      rm.innerHTML = ICON_CLOSE;
+      rm.title = '移除图片';
+      rm.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        arr.splice(idx, 1);
+        this.renderPendingImageStrip(scope);
+      });
+      thumb.append(img, rm);
+      strip.appendChild(thumb);
+    });
+  }
+
   async sendQaFollowUp() {
     if (this.qaAbortCtrl) return;
     const text = this.qaFollowInputEl.value.trim();
-    if (!text) return;
+    const images = this.qaPendingImages.slice();
+    if (!text && !images.length) return;
     if (!this.plugin?.isAiConfigured?.()) {
       this.qaConfigHintEl.classList.add('is-visible');
       return;
     }
     this.qaFollowInputEl.value = '';
+    this.qaPendingImages = [];
+    this.renderPendingImageStrip('qa');
 
     if (!this.qaChatHistory.length) {
-      this.qaQuestionInputEl.value = this.qaQuestionInputEl.value.trim() || text;
+      this.qaQuestionInputEl.value = this.qaQuestionInputEl.value.trim() || text || '请看图片并解答';
       await this.handleQaAiTrigger();
       return;
     }
 
-    this.qaChatHistory.push({ role: 'user', content: text, displayText: text });
+    this.qaChatHistory.push({
+      role: 'user',
+      content: buildMultimodalContent(text, images),
+      displayText: text,
+      images
+    });
     await this.runQaAiStream(false);
   }
 
@@ -2188,7 +2380,24 @@ class ReadingAnnotatorController {
       const body = document.createElement('div');
       body.className = 'pc-qa-msg-body';
       if (msg.role === 'user') {
-        body.textContent = msg.displayText || msg.content;
+        if (Array.isArray(msg.images) && msg.images.length) {
+          const grid = document.createElement('div');
+          grid.className = 'pc-ai-msg-imgs';
+          for (const url of msg.images) {
+            const im = document.createElement('img');
+            im.src = url;
+            im.className = 'pc-ai-msg-img';
+            im.addEventListener('click', () => this.plugin?.openImageLightbox?.(url, '附件图片'));
+            grid.appendChild(im);
+          }
+          body.appendChild(grid);
+        }
+        const txt = msg.displayText ?? (typeof msg.content === 'string' ? msg.content : '');
+        if (txt) {
+          const span = document.createElement('div');
+          span.textContent = txt;
+          body.appendChild(span);
+        }
       } else if (msg.streaming && !msg.content) {
         body.textContent = '思考中…';
         body.classList.add('is-thinking');
@@ -2459,7 +2668,24 @@ class ReadingAnnotatorController {
       const body = document.createElement('div');
       body.className = 'pc-qa-msg-body';
       if (msg.role === 'user') {
-        body.textContent = msg.content;
+        if (Array.isArray(msg.images) && msg.images.length) {
+          const grid = document.createElement('div');
+          grid.className = 'pc-ai-msg-imgs';
+          for (const url of msg.images) {
+            const im = document.createElement('img');
+            im.src = url;
+            im.className = 'pc-ai-msg-img';
+            im.addEventListener('click', () => this.plugin?.openImageLightbox?.(url, '附件图片'));
+            grid.appendChild(im);
+          }
+          body.appendChild(grid);
+        }
+        const txt = msg.displayText ?? (typeof msg.content === 'string' ? msg.content : '');
+        if (txt) {
+          const span = document.createElement('div');
+          span.textContent = txt;
+          body.appendChild(span);
+        }
       } else if (msg.streaming && !msg.content) {
         body.textContent = '思考中…';
         body.classList.add('is-thinking');
@@ -2490,7 +2716,8 @@ class ReadingAnnotatorController {
   async sendDocAiMessage(presetText = null) {
     if (this.docAiAbortCtrl) return;
     const text = (presetText !== null ? presetText : this.docAiInputEl.value).trim();
-    if (!text) return;
+    const images = presetText !== null ? [] : this.docPendingImages.slice();
+    if (!text && !images.length) return;
     if (!this.plugin?.isAiConfigured?.()) {
       this.renderDocAiMessages();
       this.showToast('请先配置 AI 接口');
@@ -2499,7 +2726,11 @@ class ReadingAnnotatorController {
 
     const { file, history } = this.getDocChatHistoryForActiveFile();
     if (!file) return;
-    if (presetText === null) this.docAiInputEl.value = '';
+    if (presetText === null) {
+      this.docAiInputEl.value = '';
+      this.docPendingImages = [];
+      this.renderPendingImageStrip('doc');
+    }
 
     // Build compact note context (strip huge inline chatgpt-card JSON blocks)
     let rawNote = '';
@@ -2517,7 +2748,12 @@ class ReadingAnnotatorController {
       '你是一位严谨、清晰、耐心的学习助教。请结合用户提供的笔记原文与上下文，用自然易懂的简体中文解答疑问；涉及数学公式请使用标准 LaTeX（行内 $...$，独立公式 $$...$$）。';
     const systemMsg = `${sysBase}\n\n以下是用户当前正在阅读的笔记《${file.basename}》内容：\n---\n${truncated}\n---`;
 
-    history.push({ role: 'user', content: text });
+    history.push({
+      role: 'user',
+      content: buildMultimodalContent(text, images),
+      displayText: text,
+      images
+    });
     const assistantMsg = { role: 'assistant', content: '', streaming: true };
     history.push(assistantMsg);
     this.renderDocAiMessages();

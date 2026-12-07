@@ -3998,6 +3998,112 @@ body.theme-dark .pc-hover-qa-tag.is-a {
   background-color: var(--apple-tabs-active-bg) !important;
 }
 
+/* Multimodal Image Attachment Strip & Composer Controls */
+.pc-ai-composer.is-drag-over {
+  border-color: rgba(43, 138, 156, 0.72) !important;
+  box-shadow: 0 0 0 3px rgba(43, 138, 156, 0.14) !important;
+}
+
+.pc-ai-composer-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pc-ai-attach-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  border: 0.5px solid var(--apple-rim-mid) !important;
+  background-color: var(--apple-tabs-active-bg) !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: none !important;
+  transition: color 130ms ease, border-color 130ms ease, transform 120ms ease;
+}
+
+.pc-ai-attach-btn:hover {
+  color: var(--apple-tabs-active-fg) !important;
+  border-color: var(--apple-rim-hi) !important;
+}
+
+.pc-ai-attach-btn:active {
+  transform: scale(0.92);
+}
+
+.pc-ai-img-strip {
+  display: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 2px;
+}
+
+.pc-ai-img-strip.has-images {
+  display: flex;
+}
+
+.pc-ai-img-thumb {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 0.5px solid var(--apple-rim-mid);
+  background-color: var(--apple-tabs-active-bg);
+  flex-shrink: 0;
+}
+
+.pc-ai-img-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pc-ai-img-rm {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  border: none !important;
+  background-color: rgba(20, 20, 22, 0.72) !important;
+  color: #ffffff !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.pc-ai-msg-imgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.pc-ai-msg-img {
+  max-width: 150px;
+  max-height: 120px;
+  border-radius: 10px;
+  object-fit: cover;
+  cursor: zoom-in;
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  display: block;
+}
+
 .pc-qa-msg-body mjx-container.pc-note-math,
 .pc-summary-qa-val mjx-container.pc-note-math {
   font-size: 0.94em !important;
