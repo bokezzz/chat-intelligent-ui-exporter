@@ -939,7 +939,7 @@ button.seg-opt{border:0;background:transparent;font:inherit;font-size:14px;line-
 input.input,textarea.input{font:inherit;font-size:14px;color:#0d0d0d;outline:none}textarea.input{resize:vertical}
 .dil-root.live .carousel{overflow-x:auto;scroll-snap-type:x mandatory}.dil-root.live .carousel-item{scroll-snap-align:start}
 a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-decoration:none}.cite-more{position:relative}.cite-list{display:none;position:absolute;left:0;top:100%;z-index:2;flex-direction:column;gap:2px;padding:6px 8px;background:#fff;border:1px solid rgba(13,13,13,.1);border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.08)}.cite-more:hover .cite-list,.cite-more:focus-within .cite-list{display:flex}
-.math-block{display:block;text-align:center;overflow-x:auto}math{font-size:1.08em}
+.math-block{display:block;text-align:center;overflow-x:auto;overflow-y:hidden;padding:4px 2px}math{font-size:1.08em}
 .dil-toast{position:fixed;left:50%;bottom:8px;z-index:5;max-width:92%;transform:translateX(-50%);padding:6px 14px;border-radius:9999px;background:#0d0d0d;color:#fff;font-size:13px;line-height:18px;box-shadow:0 2px 10px rgba(0,0,0,.2)}
 .chart-data{margin-top:4px;font-size:13px;color:#5d5d5d}.chart-data summary{cursor:pointer}.chart-data .tbl{font-size:13px}
 .ab-frame{display:block;width:100%;height:480px;border:0;border-radius:12px;background:#fff}`;
@@ -972,7 +972,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
     const mo = (c, attrs = '') => `<mo${attrs}>${esc(c)}</mo>`;
     // Raw text up to the matching brace, for \text{…} and environment names.
     const raw = () => {space();if (s[i] !== '{') return s[i++] || '';let depth = 0, out = '';for (i++; i < s.length; i++) {if (s[i] === '\\' && i + 1 < s.length) {out += s[i] + s[i + 1];i++;continue;}if (s[i] === '{') depth++;else if (s[i] === '}' && !depth--) {i++;return out;}out += s[i];}return out;};
-    const arg = () => {space();if (s[i] === '{') {i++;const items = list();if (s[i] !== '}') fail();i++;return mrow(items);}return atom()?.html ?? '<mrow></mrow>';};
+    const arg = () => {space();if (s[i] === '{') {i++;const items = list();if (s[i] !== '}') fail();i++;return mrow(items);}if (s[i] >= '0' && s[i] <= '9') return `<mn>${s[i++]}</mn>`;return atom()?.html ?? '<mrow></mrow>';};
     // A command at i: "\right" but not "\rightarrow".
     const at = t => s.startsWith(t, i) && !(/[a-zA-Z]$/.test(t) && /[a-zA-Z]/.test(s[i + t.length] || ''));
     const stop = () => i >= s.length || s[i] === '}' || s[i] === '&' || at('\\\\') || at('\\end') || at('\\right') || at('\\cr');
@@ -1048,7 +1048,7 @@ a.link{color:#2964aa}a.img-link{display:contents}.cite a{color:inherit;text-deco
         if (n in MATH_SPACE) return {html:`<mspace width="${MATH_SPACE[n]}"></mspace>`};
         if (n === 'hspace' || n === 'kern') {raw();return {html:'<mspace width="0.5em"></mspace>'};}
         if (n === 'color' || n === 'textcolor') {raw();return n === 'textcolor' ? {html:arg()} : null;}
-        if (n === 'boxed' || n === 'fbox') return {html:`<mrow style="border:1px solid;padding:2px 4px">${arg()}</mrow>`};
+        if (n === 'boxed' || n === 'fbox') return {html:`<mrow style="border:1px solid currentColor;padding:4px 8px;border-radius:4px">${arg()}</mrow>`};
         if (n === 'pmod') return {html:`<mrow>${mo('(')}<mi mathvariant="normal">mod</mi><mspace width="0.25em"></mspace>${arg()}${mo(')')}</mrow>`};
         if (n === 'not') {const a = atom();return a ? {html:`<mrow>${a.html}${mo('̸')}</mrow>`} : null;}
         if (MATH_BIG[n]) return {html:mo(MATH_BIG[n][0], ' largeop="true"'), limits:MATH_BIG[n][1]};
