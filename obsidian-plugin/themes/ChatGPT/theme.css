@@ -1392,6 +1392,71 @@ body > .menu .menu-separator {
   border-radius: 8px;
 }
 
+/* Refined Outline / Jump Target Flash: Left Terracotta Accent Pill + Soft Right-Fading Glow */
+.markdown-preview-view .markdown-preview-sizer > .is-flashing,
+.markdown-preview-view .is-flashing {
+  position: relative !important;
+  background-color: transparent !important;
+  mix-blend-mode: normal !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.markdown-preview-view .is-flashing::before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 999px;
+  background-color: var(--gpt-rail-dot, #d97757);
+  pointer-events: none;
+  animation: pcFlashBarIn 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.markdown-preview-view .is-flashing::after {
+  content: "";
+  position: absolute;
+  left: -10px;
+  right: 0;
+  top: -3px;
+  bottom: -3px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(217, 119, 87, 0.13) 0%,
+    rgba(217, 119, 87, 0.05) 38%,
+    transparent 74%
+  );
+  pointer-events: none;
+  z-index: -1;
+  animation: pcFlashGlowIn 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+body.theme-dark .markdown-preview-view .is-flashing::after {
+  background: linear-gradient(
+    90deg,
+    rgba(224, 139, 109, 0.18) 0%,
+    rgba(224, 139, 109, 0.06) 40%,
+    transparent 76%
+  );
+}
+
+@keyframes pcFlashBarIn {
+  0%   { opacity: 0; transform: scaleY(0.35); }
+  16%  { opacity: 1; transform: scaleY(1); }
+  75%  { opacity: 0.92; transform: scaleY(1); }
+  100% { opacity: 0; transform: scaleY(0.75); }
+}
+
+@keyframes pcFlashGlowIn {
+  0%   { opacity: 0; }
+  18%  { opacity: 1; }
+  72%  { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
 /* Ultra-subtle Scrollbars (overrides Obsidian's `body.styled-scrollbars` thick grey bar) */
 body.styled-scrollbars ::-webkit-scrollbar,
 ::-webkit-scrollbar {
