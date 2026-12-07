@@ -381,12 +381,85 @@ function parseAllAnnotations(content) {
   return results;
 }
 
+const NOTE_RICH_TOKEN_RE =
+  /(?<!\\)\$\$(.+?)(?<!\\)\$\$|(?<!\\)\$([^\n$]+?)(?<!\\)\$|`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+
+function renderNoteRichText(containerEl, rawNote, mathApi) {
+  containerEl.replaceChildren();
+  const text = String(rawNote || '');
+  if (!text) return false;
+
+  const lines = text.split('\n');
+  let anyMath = false;
+  const canRenderMath =
+    typeof mathApi?.renderMath === 'function' && typeof window !== 'undefined' && Boolean(window.MathJax);
+
+  for (let li = 0; li < lines.length; li++) {
+    if (li > 0) containerEl.appendChild(document.createElement('br'));
+    const line = lines[li];
+    NOTE_RICH_TOKEN_RE.lastIndex = 0;
+    let lastIdx = 0;
+    let m;
+
+    while ((m = NOTE_RICH_TOKEN_RE.exec(line)) !== null) {
+      if (m.index > lastIdx) {
+        containerEl.appendChild(document.createTextNode(line.slice(lastIdx, m.index).replace(/\\\$/g, '$')));
+      }
+      if (m[1] !== undefined || m[2] !== undefined) {
+        const tex = (m[1] ?? m[2] ?? '').trim();
+        if (tex && canRenderMath) {
+          try {
+            const mathEl = mathApi.renderMath(tex, false);
+            mathEl.classList.add('pc-note-math');
+            containerEl.appendChild(mathEl);
+            anyMath = true;
+          } catch (_) {
+            containerEl.appendChild(document.createTextNode(tex));
+          }
+        } else {
+          containerEl.appendChild(document.createTextNode(tex));
+        }
+      } else if (m[3] !== undefined) {
+        const code = document.createElement('code');
+        code.className = 'pc-note-code';
+        code.textContent = m[3];
+        containerEl.appendChild(code);
+      } else if (m[4] !== undefined) {
+        const strong = document.createElement('strong');
+        strong.textContent = m[4];
+        containerEl.appendChild(strong);
+      } else if (m[5] !== undefined) {
+        const em = document.createElement('em');
+        em.textContent = m[5];
+        containerEl.appendChild(em);
+      }
+      lastIdx = NOTE_RICH_TOKEN_RE.lastIndex;
+    }
+
+    if (lastIdx < line.length) {
+      containerEl.appendChild(document.createTextNode(line.slice(lastIdx).replace(/\\\$/g, '$')));
+    }
+  }
+
+  if (anyMath && typeof mathApi?.finishRenderMath === 'function') {
+    try {
+      mathApi.finishRenderMath();
+    } catch (_) {}
+  }
+  return anyMath;
+}
+
 class ReadingAnnotatorController {
-  constructor(app, plugin) {
+  constructor(app, plugin, mathApi = null) {
     this.app = app;
     this.plugin = plugin;
+    this.mathApi = mathApi || {};
     this.activeSelectionCtx = null; // { view, file, section, selectedText, prefix, suffix, rect, existingMarkEl }
     this.editingNoteCtx = null;
+    this.editingNoteColor = 'none';
+    this.hoverMarkEl = null;
+    this.hoverShowTimer = null;
+    this.hoverHideTimer = null;
     this.summaryOpen = false;
     this.summaryFilter = 'all'; // 'all' | 'notes' | colorId
     this.selTimer = null;
@@ -399,7 +472,9 @@ class ReadingAnnotatorController {
   }
 
   mountUI() {
-    document.querySelectorAll('.pc-annot-toolbar, .pc-note-popover, .pc-summary-drawer').forEach((n) => n.remove());
+    document
+      .querySelectorAll('.pc-annot-toolbar, .pc-note-popover, .pc-note-hover-card, .pc-summary-drawer')
+      .forEach((n) => n.remove());
 
     // 1. Floating Selection Pill Toolbar
     this.toolbarEl = document.createElement('div');
@@ -476,10 +551,39 @@ class ReadingAnnotatorController {
     this.noteCloseBtn.addEventListener('click', () => this.hideNotePopover());
     this.noteHeaderEl.append(this.noteQuoteEl, this.noteCloseBtn);
 
+    // Highlight background color selector inside Note Editor (includes "No Fill / Pure Note"!)
+    this.noteColorRowEl = document.createElement('div');
+    this.noteColorRowEl.className = 'pc-note-color-row';
+    const colorLabel = document.createElement('span');
+    colorLabel.className = 'pc-note-color-label';
+    colorLabel.textContent = '底色';
+    this.noteColorBtns = new Map();
+    const colorOpts = [{ id: 'none', label: '纯批注（无荧光底色）', dot: null }, ...HL_COLORS];
+    this.noteColorRowEl.appendChild(colorLabel);
+    for (const opt of colorOpts) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pc-note-color-chip';
+      if (opt.id === 'none') b.classList.add('is-none');
+      b.title = opt.label;
+      b.setAttribute('aria-label', opt.label);
+      const d = document.createElement('span');
+      d.className = 'pc-note-color-dot';
+      if (opt.dot) d.style.backgroundColor = opt.dot;
+      b.appendChild(d);
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.setEditingNoteColor(opt.id);
+      });
+      this.noteColorRowEl.appendChild(b);
+      this.noteColorBtns.set(opt.id, b);
+    }
+
     this.noteInputEl = document.createElement('textarea');
     this.noteInputEl.className = 'pc-note-pop-input';
     this.noteInputEl.rows = 3;
-    this.noteInputEl.placeholder = '写下你的理解、疑问或考点批注…（Ctrl+Enter 保存）';
+    this.noteInputEl.placeholder = '写下理解、疑问或公式（支持 **加粗**、`代码`、$公式$ · Ctrl+Enter 保存）';
     this.noteInputEl.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
@@ -516,8 +620,50 @@ class ReadingAnnotatorController {
 
     footerRight.append(this.noteCancelBtn, this.noteSaveBtn);
     this.noteFooterEl.append(this.noteDelBtn, footerRight);
-    this.notePopEl.append(this.noteHeaderEl, this.noteInputEl, this.noteFooterEl);
+    this.notePopEl.append(this.noteHeaderEl, this.noteColorRowEl, this.noteInputEl, this.noteFooterEl);
     document.body.appendChild(this.notePopEl);
+
+    // 2B. Lightweight Hover Preview Card for existing notes (hover to read, click to edit)
+    this.hoverCardEl = document.createElement('div');
+    this.hoverCardEl.className = 'pc-note-hover-card pc-annot-ui';
+    this.hoverCardEl.addEventListener('pointerenter', () => {
+      clearTimeout(this.hoverHideTimer);
+    });
+    this.hoverCardEl.addEventListener('pointerleave', () => {
+      this.scheduleHideHoverCard();
+    });
+    this.hoverCardEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+    const hcHead = document.createElement('div');
+    hcHead.className = 'pc-hover-card-head';
+    const hcLeft = document.createElement('span');
+    hcLeft.className = 'pc-hover-card-label';
+    this.hoverDotEl = document.createElement('span');
+    this.hoverDotEl.className = 'pc-hover-card-dot';
+    const hcTag = document.createElement('span');
+    hcTag.textContent = '批注';
+    hcLeft.append(this.hoverDotEl, hcTag);
+
+    const hcEditBtn = document.createElement('button');
+    hcEditBtn.type = 'button';
+    hcEditBtn.className = 'pc-hover-edit-btn';
+    hcEditBtn.innerHTML = `${ICON_EDIT}<span>编辑</span>`;
+    hcEditBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const targetMark = this.hoverMarkEl;
+      this.hideHoverCard();
+      if (targetMark?.isConnected) {
+        this.openEditorForMarkEl(targetMark);
+      }
+    });
+    hcHead.append(hcLeft, hcEditBtn);
+
+    this.hoverBodyEl = document.createElement('div');
+    this.hoverBodyEl.className = 'pc-hover-card-body';
+
+    this.hoverCardEl.append(hcHead, this.hoverBodyEl);
+    document.body.appendChild(this.hoverCardEl);
 
     // 3. Per-Note Annotations Summary Drawer
     this.summaryEl = document.createElement('div');
@@ -685,6 +831,35 @@ class ReadingAnnotatorController {
       if (e.target instanceof Element && e.target.closest('.pc-annot-ui')) return;
       if (this.toolbarEl.classList.contains('is-visible')) this.hideToolbar();
       if (this.notePopEl.classList.contains('is-visible')) this.hideNotePopover();
+      this.hideHoverCard();
+    };
+
+    this.onPointerOverDoc = (e) => {
+      if (!(e.target instanceof Element)) return;
+      const markEl = e.target.closest('.markdown-preview-view mark.pc-has-note[data-note]');
+      if (!markEl) return;
+      if (this.notePopEl.classList.contains('is-visible')) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
+
+      clearTimeout(this.hoverHideTimer);
+      if (this.hoverMarkEl === markEl && this.hoverCardEl.classList.contains('is-visible')) return;
+      clearTimeout(this.hoverShowTimer);
+      this.hoverShowTimer = setTimeout(() => {
+        if (markEl.isConnected && !this.notePopEl.classList.contains('is-visible')) {
+          this.showHoverCardForMark(markEl);
+        }
+      }, 150);
+    };
+
+    this.onPointerOutDoc = (e) => {
+      if (!(e.target instanceof Element)) return;
+      const fromMark = e.target.closest('.markdown-preview-view mark.pc-has-note[data-note]');
+      if (!fromMark) return;
+      const rel = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+      if (rel && (fromMark.contains(rel) || this.hoverCardEl.contains(rel))) return;
+      clearTimeout(this.hoverShowTimer);
+      this.scheduleHideHoverCard();
     };
 
     document.addEventListener('mouseup', this.onMouseUp, true);
@@ -692,6 +867,75 @@ class ReadingAnnotatorController {
     document.addEventListener('pointerdown', this.onPointerDownDoc, true);
     document.addEventListener('click', this.onClickDoc, true);
     document.addEventListener('scroll', this.onScrollCapture, true);
+    document.addEventListener('pointerover', this.onPointerOverDoc, true);
+    document.addEventListener('pointerout', this.onPointerOutDoc, true);
+  }
+
+  setEditingNoteColor(colorId) {
+    this.editingNoteColor = colorId || 'none';
+    for (const [id, btn] of this.noteColorBtns.entries()) {
+      btn.classList.toggle('is-active', id === this.editingNoteColor);
+    }
+  }
+
+  showHoverCardForMark(markEl) {
+    const rawNote = unescapeHtmlAttr(markEl.getAttribute('data-note') || '').trim();
+    if (!rawNote) return;
+
+    this.hoverMarkEl = markEl;
+    const color = detectColorFromMarkEl(markEl);
+    const colorObj = HL_COLORS.find((c) => c.id === color);
+    this.hoverDotEl.style.backgroundColor = colorObj ? colorObj.dot : 'var(--gpt-rail-dot, #d97757)';
+
+    renderNoteRichText(this.hoverBodyEl, rawNote, this.mathApi);
+
+    this.hoverCardEl.classList.add('is-visible');
+    const rect = markEl.getBoundingClientRect();
+    const cRect = this.hoverCardEl.getBoundingClientRect();
+    const w = cRect.width || 270;
+    const h = cRect.height || 86;
+
+    let left = rect.left + rect.width / 2 - w / 2;
+    left = Math.max(12, Math.min(window.innerWidth - w - 12, left));
+    let top = rect.top - h - 10;
+    if (top < 54) top = rect.bottom + 10;
+
+    this.hoverCardEl.style.left = `${Math.round(left)}px`;
+    this.hoverCardEl.style.top = `${Math.round(top)}px`;
+  }
+
+  scheduleHideHoverCard() {
+    clearTimeout(this.hoverHideTimer);
+    this.hoverHideTimer = setTimeout(() => this.hideHoverCard(), 180);
+  }
+
+  hideHoverCard() {
+    clearTimeout(this.hoverShowTimer);
+    clearTimeout(this.hoverHideTimer);
+    this.hoverCardEl?.classList.remove('is-visible');
+    this.hoverMarkEl = null;
+  }
+
+  openEditorForMarkEl(markEl) {
+    const view = this.getActiveReadingViewForNode(markEl);
+    if (!view || !view.file) return;
+    const section = this.findSectionForNode(view, markEl);
+    if (!section) return;
+
+    const rect = markEl.getBoundingClientRect();
+    this.activeSelectionCtx = {
+      view,
+      file: view.file,
+      section,
+      selectedText: normalizeWs(markEl.textContent || '').trim(),
+      prefix: '',
+      suffix: '',
+      rect,
+      existingMarkEl: markEl,
+      copyOnly: false
+    };
+    const noteText = unescapeHtmlAttr(markEl.getAttribute('data-note') || '');
+    this.openNoteEditor(noteText);
   }
 
   getActiveReadingViewForNode(node) {
@@ -997,9 +1241,17 @@ class ReadingAnnotatorController {
     const ctx = this.activeSelectionCtx;
     if (!ctx || ctx.copyOnly) return;
 
+    this.hideHoverCard();
     this.editingNoteCtx = Object.assign({}, ctx);
     const quote = ctx.selectedText.length > 42 ? ctx.selectedText.slice(0, 42) + '…' : ctx.selectedText;
     this.noteQuoteEl.textContent = `“${quote}”`;
+
+    const initColor = ctx.existingMarkEl
+      ? ctx.existingMarkEl.tagName === 'U'
+        ? 'none'
+        : detectColorFromMarkEl(ctx.existingMarkEl)
+      : 'none';
+    this.setEditingNoteColor(initColor);
 
     const initNote =
       existingNoteText !== null
@@ -1012,8 +1264,8 @@ class ReadingAnnotatorController {
 
     this.notePopEl.classList.add('is-visible');
     const popRect = this.notePopEl.getBoundingClientRect();
-    const popW = popRect.width || 300;
-    const popH = popRect.height || 170;
+    const popW = popRect.width || 306;
+    const popH = popRect.height || 195;
 
     let left = ctx.rect.left + ctx.rect.width / 2 - popW / 2;
     left = Math.max(12, Math.min(window.innerWidth - popW - 12, left));
@@ -1035,20 +1287,24 @@ class ReadingAnnotatorController {
     const noteText = this.noteInputEl.value.trim();
     if (!this.editingNoteCtx) return;
 
+    const chosenColor = this.editingNoteColor || 'none';
     this.activeSelectionCtx = this.editingNoteCtx;
     const ok = await this.mutateActiveSection((blockSrc, ctx) => {
       if (ctx.existingMarkEl) {
         const found = this.findExistingMarkInBlock(blockSrc, ctx.section.el, ctx.existingMarkEl);
         if (found) {
-          const color = found.type === 'underline' ? 'yellow' : found.color;
-          const replacement = buildMarkTag(found.inner, color, noteText);
+          if (!noteText && chosenColor === 'none') {
+            return blockSrc.slice(0, found.start) + found.inner + blockSrc.slice(found.end);
+          }
+          const replacement = buildMarkTag(found.inner, chosenColor, noteText);
           return blockSrc.slice(0, found.start) + replacement + blockSrc.slice(found.end);
         }
       }
+      if (!noteText && chosenColor === 'none') return blockSrc;
       const span = findSelectionSpanInBlock(blockSrc, ctx.selectedText, ctx.prefix, ctx.suffix);
       if (!span) return blockSrc;
       const rawInner = blockSrc.slice(span.srcStart, span.srcEnd);
-      const replacement = buildMarkTag(rawInner, noteText ? 'yellow' : 'yellow', noteText);
+      const replacement = buildMarkTag(rawInner, chosenColor, noteText);
       return blockSrc.slice(0, span.srcStart) + replacement + blockSrc.slice(span.srcEnd);
     });
 
@@ -1172,7 +1428,7 @@ class ReadingAnnotatorController {
       if (item.note) {
         const noteBox = document.createElement('div');
         noteBox.className = 'pc-summary-item-note';
-        noteBox.textContent = item.note;
+        renderNoteRichText(noteBox, item.note, this.mathApi);
         body.appendChild(noteBox);
       }
 
@@ -1270,13 +1526,18 @@ class ReadingAnnotatorController {
   destroy() {
     clearTimeout(this.selTimer);
     clearTimeout(this._badgeTimer);
+    clearTimeout(this.hoverShowTimer);
+    clearTimeout(this.hoverHideTimer);
     document.removeEventListener('mouseup', this.onMouseUp, true);
     document.removeEventListener('keyup', this.onKeyUp, true);
     document.removeEventListener('pointerdown', this.onPointerDownDoc, true);
     document.removeEventListener('click', this.onClickDoc, true);
     document.removeEventListener('scroll', this.onScrollCapture, true);
+    document.removeEventListener('pointerover', this.onPointerOverDoc, true);
+    document.removeEventListener('pointerout', this.onPointerOutDoc, true);
     this.toolbarEl?.remove();
     this.notePopEl?.remove();
+    this.hoverCardEl?.remove();
     this.summaryEl?.remove();
   }
 }

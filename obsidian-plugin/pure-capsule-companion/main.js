@@ -4875,7 +4875,11 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         mod = fakeMod.exports;
       }
       if (!this._unloaded && mod?.ReadingAnnotatorController) {
-        this.annotator = new mod.ReadingAnnotatorController(this.app, this);
+        this.annotator = new mod.ReadingAnnotatorController(this.app, this, {
+          renderMath,
+          finishRenderMath,
+          loadMathJax
+        });
       }
     } catch (err) {
       console.error('[pure-capsule-companion] Failed to load annotator.js:', err);

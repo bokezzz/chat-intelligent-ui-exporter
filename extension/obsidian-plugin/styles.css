@@ -2547,3 +2547,164 @@ body.theme-dark .markdown-rendered mark:hover {
 .pc-summary-item:hover .pc-summary-item-acts {
   opacity: 1;
 }
+
+
+/* Note Editor Color Picker Row (Pure Note / No-Fill + 5 Soft Highlight Colors) */
+.pc-note-color-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.pc-note-color-label {
+  font-size: 11px;
+  color: var(--apple-tabs-muted-fg);
+  margin-right: 2px;
+}
+
+.pc-note-color-chip {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 20px;
+  height: 20px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 999px;
+  background: transparent !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.pc-note-color-chip:hover {
+  transform: scale(1.14);
+}
+
+.pc-note-color-dot {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+
+.pc-note-color-chip.is-none .pc-note-color-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.2px var(--apple-tabs-muted-fg);
+}
+
+.pc-note-color-chip.is-none .pc-note-color-dot::after {
+  content: "";
+  position: absolute;
+  left: 1.5px;
+  right: 1.5px;
+  top: 50%;
+  height: 1.2px;
+  background-color: var(--apple-tabs-muted-fg);
+  transform: translateY(-50%) rotate(-45deg);
+}
+
+.pc-note-color-chip.is-active .pc-note-color-dot {
+  box-shadow: 0 0 0 2px var(--pc-pop-bg), 0 0 0 3.3px var(--apple-tabs-active-fg);
+}
+
+/* Lightweight Hover Note Preview Card */
+.pc-note-hover-card {
+  position: fixed;
+  z-index: 905;
+  min-width: 196px;
+  max-width: 318px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background-color: var(--pc-pop-bg);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  box-shadow: var(--pc-pop-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 5px, 0) scale(0.97);
+  transition:
+    opacity 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pc-note-hover-card.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.pc-hover-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.pc-hover-card-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--apple-tabs-muted-fg);
+}
+
+.pc-hover-card-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+.pc-hover-edit-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  font-size: 11px !important;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.pc-hover-edit-btn:hover {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+  color: var(--apple-tabs-active-fg) !important;
+}
+
+.pc-hover-card-body {
+  font-size: 12.5px;
+  line-height: 1.56;
+  color: var(--apple-tabs-active-fg);
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.pc-note-code {
+  font-family: var(--font-monospace-theme);
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background-color: var(--apple-tabs-track-fill);
+}
+
+.pc-hover-card-body mjx-container.pc-note-math,
+.pc-summary-item-note mjx-container.pc-note-math {
+  font-size: 0.94em !important;
+  margin: 0 0.06em !important;
+}
