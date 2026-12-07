@@ -3344,26 +3344,39 @@ body.theme-dark .markdown-preview-view .is-flashing::after {
   color: #2b8a9c;
 }
 
-/* Q&A Popover Card */
+/* Q&A Dual-Pane Liquid Glass Studio Popover */
 .pc-qa-popover {
   position: fixed;
   z-index: 912;
-  width: 392px;
-  max-width: calc(100vw - 28px);
-  max-height: calc(100vh - 76px);
-  overflow-y: auto;
-  padding: 13px 14px;
-  border-radius: 18px;
+  width: min(840px, calc(100vw - 36px));
+  height: min(560px, calc(100vh - 88px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 80px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px;
   background-color: var(--pc-pop-bg);
-  backdrop-filter: blur(26px) saturate(190%);
-  -webkit-backdrop-filter: blur(26px) saturate(190%);
-  box-shadow: var(--pc-pop-shadow);
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  border: 1px solid var(--apple-rim-mid);
+  box-shadow:
+    0 24px 60px -12px rgba(0, 0, 0, 0.22),
+    0 6px 18px -4px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
   opacity: 0;
   pointer-events: none;
-  transform: translate3d(0, 8px, 0) scale(0.96);
+  transform: translate3d(0, 10px, 0) scale(0.965);
   transition:
-    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 170ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.theme-dark .pc-qa-popover {
+  box-shadow:
+    0 26px 64px -12px rgba(0, 0, 0, 0.65),
+    0 6px 20px -4px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .pc-qa-popover.is-visible {
@@ -3372,20 +3385,45 @@ body.theme-dark .markdown-preview-view .is-flashing::after {
   transform: translate3d(0, 0, 0) scale(1);
 }
 
+.pc-qa-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--apple-rim-lo);
+  flex-shrink: 0;
+}
+
 .pc-qa-head-left {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   flex: 1 1 auto;
+}
+
+.pc-qa-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.pc-qa-topbar-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 8px;
+  border-right: 1px solid var(--apple-rim-lo);
 }
 
 .pc-qa-badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 20px;
-  padding: 0 7px;
+  height: 21px;
+  padding: 0 8px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
@@ -3399,12 +3437,52 @@ body.theme-dark .pc-qa-badge {
   background-color: rgba(92, 200, 220, 0.16);
 }
 
+/* Split Body */
+.pc-qa-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+}
+
+@media (max-width: 720px) {
+  .pc-qa-split {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+}
+
+.pc-qa-pane-left {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 16px 14px 16px;
+  border-right: 1px solid var(--apple-rim-lo);
+  background-color: rgba(0, 0, 0, 0.014);
+}
+
+body.theme-dark .pc-qa-pane-left {
+  background-color: rgba(255, 255, 255, 0.015);
+}
+
+.pc-qa-pane-right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  padding: 12px 16px 14px 16px;
+}
+
 .pc-qa-field-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 7px 0 5px 0;
+  margin: 0 0 6px 0;
+}
+
+.pc-qa-pane-left .pc-qa-field-head:not(:first-child) {
+  margin-top: 12px;
 }
 
 .pc-qa-field-label {
@@ -3414,11 +3492,65 @@ body.theme-dark .pc-qa-badge {
 }
 
 .pc-qa-q-input {
-  min-height: 48px !important;
+  min-height: 62px !important;
+  max-height: 110px;
+  resize: none !important;
+  flex-shrink: 0;
+}
+
+.pc-qa-answer-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .pc-qa-a-input {
-  min-height: 76px !important;
+  flex: 1 1 auto !important;
+  height: 100% !important;
+  min-height: 120px !important;
+  resize: none !important;
+}
+
+.pc-qa-a-preview {
+  display: none;
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--apple-rim-mid);
+  background-color: var(--apple-tabs-track-fill);
+  font-size: 13px;
+  line-height: 1.62;
+  color: var(--apple-tabs-active-fg);
+}
+
+.pc-qa-left-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  flex-shrink: 0;
+}
+
+.pc-qa-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--apple-rim-lo);
+  flex-shrink: 0;
+}
+
+.pc-qa-ai-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--apple-tabs-active-fg);
 }
 
 .pc-qa-ai-btn {
@@ -3427,8 +3559,8 @@ body.theme-dark .pc-qa-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 23px;
-  padding: 0 10px !important;
+  height: 24px;
+  padding: 0 11px !important;
   border-radius: 999px !important;
   border: 1px solid rgba(43, 138, 156, 0.28) !important;
   background: linear-gradient(135deg, rgba(43, 138, 156, 0.12), rgba(124, 92, 255, 0.10)) !important;
@@ -3466,13 +3598,14 @@ body.theme-dark .pc-qa-ai-btn {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 8px;
-  padding: 6px 10px;
+  margin-top: 10px;
+  padding: 7px 11px;
   border-radius: 10px;
   font-size: 11.5px;
   color: var(--apple-tabs-muted-fg);
   background-color: var(--apple-tabs-track-fill);
   border: 1px solid var(--apple-rim-mid);
+  flex-shrink: 0;
 }
 
 .pc-qa-config-hint.is-visible {
@@ -3494,27 +3627,24 @@ body.theme-dark .pc-qa-ai-btn {
   flex-shrink: 0;
 }
 
-/* Multi-turn Q&A AI Thread inside Popover */
+/* Spacious Multi-turn AI Thread inside Right Pane */
 .pc-qa-thread-wrap {
-  display: none;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 9px;
-  border-top: 1px solid var(--apple-rim-lo);
-}
-
-.pc-qa-thread-wrap.is-open {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
 }
 
 .pc-qa-thread {
-  max-height: 210px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding-right: 2px;
+  gap: 12px;
+  padding-right: 4px;
 }
 
 .pc-qa-msg {

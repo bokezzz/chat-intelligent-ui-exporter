@@ -725,14 +725,15 @@ class ReadingAnnotatorController {
     this.notePopEl.append(this.noteHeaderEl, this.noteColorRowEl, this.noteInputEl, this.noteFooterEl);
     document.body.appendChild(this.notePopEl);
 
-    // 2A. Q&A Doubt + Manual Answer + Live AI Multi-Turn Popover
+    // 2A. Q&A Doubt + Manual Answer + Live AI Dual-Pane Studio Popover
     this.qaPopEl = document.createElement('div');
     this.qaPopEl.className = 'pc-qa-popover pc-annot-ui';
     this.qaPopEl.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.qaPopEl.addEventListener('click', (e) => e.stopPropagation());
 
+    // Top Unified Bar: Badge + Quote | Color Dots + Close
     const qaHead = document.createElement('div');
-    qaHead.className = 'pc-note-pop-header';
+    qaHead.className = 'pc-qa-topbar';
     const qaHeadLeft = document.createElement('div');
     qaHeadLeft.className = 'pc-qa-head-left';
     const qaBadge = document.createElement('span');
@@ -742,23 +743,13 @@ class ReadingAnnotatorController {
     this.qaQuoteEl.className = 'pc-note-pop-quote';
     qaHeadLeft.append(qaBadge, this.qaQuoteEl);
 
-    const qaCloseBtn = document.createElement('button');
-    qaCloseBtn.type = 'button';
-    qaCloseBtn.className = 'pc-icon-mini-btn';
-    qaCloseBtn.title = '关闭';
-    qaCloseBtn.innerHTML = ICON_CLOSE;
-    qaCloseBtn.addEventListener('click', () => this.hideQaPopover());
-    qaHead.append(qaHeadLeft, qaCloseBtn);
+    const qaHeadRight = document.createElement('div');
+    qaHeadRight.className = 'pc-qa-head-right';
 
-    // Color picker row for Q&A highlight background
     this.qaColorRowEl = document.createElement('div');
-    this.qaColorRowEl.className = 'pc-note-color-row';
-    const qaColorLabel = document.createElement('span');
-    qaColorLabel.className = 'pc-note-color-label';
-    qaColorLabel.textContent = '底色';
+    this.qaColorRowEl.className = 'pc-qa-topbar-colors';
     this.qaColorBtns = new Map();
-    this.qaColorRowEl.appendChild(qaColorLabel);
-    for (const opt of [{ id: 'none', label: '纯疑问（无荧光底色）', dot: null }, ...HL_COLORS]) {
+    for (const opt of [{ id: 'none', label: '无底色', dot: null }, ...HL_COLORS]) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pc-note-color-chip';
@@ -778,7 +769,23 @@ class ReadingAnnotatorController {
       this.qaColorBtns.set(opt.id, b);
     }
 
-    // Question Field
+    const qaCloseBtn = document.createElement('button');
+    qaCloseBtn.type = 'button';
+    qaCloseBtn.className = 'pc-icon-mini-btn';
+    qaCloseBtn.title = '关闭';
+    qaCloseBtn.innerHTML = ICON_CLOSE;
+    qaCloseBtn.addEventListener('click', () => this.hideQaPopover());
+    qaHeadRight.append(this.qaColorRowEl, qaCloseBtn);
+    qaHead.append(qaHeadLeft, qaHeadRight);
+
+    // Main Split Body: Left (Note Q&A Editor) | Right (Spacious AI Workspace)
+    const qaBody = document.createElement('div');
+    qaBody.className = 'pc-qa-split';
+
+    // === Left Pane: Question + Answer (Edit/Preview) + Save Footer ===
+    const leftPane = document.createElement('div');
+    leftPane.className = 'pc-qa-pane-left';
+
     const qLabelRow = document.createElement('div');
     qLabelRow.className = 'pc-qa-field-head';
     const qLabel = document.createElement('span');
@@ -800,12 +807,74 @@ class ReadingAnnotatorController {
       }
     });
 
-    // Answer Field + Model Picker + Ask AI button
     const aLabelRow = document.createElement('div');
     aLabelRow.className = 'pc-qa-field-head';
     const aLabel = document.createElement('span');
     aLabel.className = 'pc-qa-field-label';
     aLabel.textContent = '解答';
+
+    this.qaAnswerPreviewToggleBtn = document.createElement('button');
+    this.qaAnswerPreviewToggleBtn.type = 'button';
+    this.qaAnswerPreviewToggleBtn.className = 'pc-qa-mini-act';
+    this.qaAnswerPreviewToggleBtn.textContent = '预览';
+    this.qaAnswerPreviewToggleBtn.addEventListener('click', () => this.toggleQaAnswerPreview());
+    aLabelRow.append(aLabel, this.qaAnswerPreviewToggleBtn);
+
+    const aEditorWrap = document.createElement('div');
+    aEditorWrap.className = 'pc-qa-answer-wrap';
+
+    this.qaAnswerInputEl = document.createElement('textarea');
+    this.qaAnswerInputEl.className = 'pc-note-pop-input pc-qa-a-input';
+    this.qaAnswerInputEl.placeholder = '输入解答，或从右侧 AI 回答中一键填入…';
+    this.qaAnswerInputEl.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        this.saveQaFromPopover();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.hideQaPopover();
+      }
+    });
+
+    this.qaAnswerPreviewEl = document.createElement('div');
+    this.qaAnswerPreviewEl.className = 'pc-qa-a-preview';
+    aEditorWrap.append(this.qaAnswerInputEl, this.qaAnswerPreviewEl);
+
+    const qaFooter = document.createElement('div');
+    qaFooter.className = 'pc-qa-left-footer';
+    this.qaDelBtn = document.createElement('button');
+    this.qaDelBtn.type = 'button';
+    this.qaDelBtn.className = 'pc-note-btn is-danger';
+    this.qaDelBtn.textContent = '删除';
+    this.qaDelBtn.addEventListener('click', () => this.deleteQaOnly());
+
+    const qaFooterRight = document.createElement('div');
+    qaFooterRight.className = 'pc-note-pop-actions';
+    const qaCancelBtn = document.createElement('button');
+    qaCancelBtn.type = 'button';
+    qaCancelBtn.className = 'pc-note-btn';
+    qaCancelBtn.textContent = '取消';
+    qaCancelBtn.addEventListener('click', () => this.hideQaPopover());
+
+    this.qaSaveBtn = document.createElement('button');
+    this.qaSaveBtn.type = 'button';
+    this.qaSaveBtn.className = 'pc-note-btn is-primary';
+    this.qaSaveBtn.textContent = '保存';
+    this.qaSaveBtn.addEventListener('click', () => this.saveQaFromPopover());
+    qaFooterRight.append(qaCancelBtn, this.qaSaveBtn);
+    qaFooter.append(this.qaDelBtn, qaFooterRight);
+
+    leftPane.append(qLabelRow, this.qaQuestionInputEl, aLabelRow, aEditorWrap, qaFooter);
+
+    // === Right Pane: AI Assistant Header + Spacious Thread + Composer ===
+    const rightPane = document.createElement('div');
+    rightPane.className = 'pc-qa-pane-right';
+
+    const aiHead = document.createElement('div');
+    aiHead.className = 'pc-qa-ai-head';
+    const aiTitle = document.createElement('span');
+    aiTitle.className = 'pc-qa-ai-title';
+    aiTitle.innerHTML = `${ICON_SPARKLE}<span>AI 助手</span>`;
 
     const aHeadRight = document.createElement('div');
     aHeadRight.className = 'pc-qa-ai-controls';
@@ -826,27 +895,13 @@ class ReadingAnnotatorController {
     this.qaAskAiBtn.innerHTML = `${ICON_SPARKLE}<span>问 AI</span>`;
     this.qaAskAiBtn.addEventListener('click', () => this.handleQaAiTrigger());
     aHeadRight.append(this.qaModelTriggerBtn, this.qaAskAiBtn);
-    aLabelRow.append(aLabel, aHeadRight);
-
-    this.qaAnswerInputEl = document.createElement('textarea');
-    this.qaAnswerInputEl.className = 'pc-note-pop-input pc-qa-a-input';
-    this.qaAnswerInputEl.rows = 3;
-    this.qaAnswerInputEl.placeholder = '输入解答…';
-    this.qaAnswerInputEl.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        this.saveQaFromPopover();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        this.hideQaPopover();
-      }
-    });
+    aiHead.append(aiTitle, aHeadRight);
 
     // Config hint banner (shown when API key not set)
     this.qaConfigHintEl = document.createElement('div');
     this.qaConfigHintEl.className = 'pc-qa-config-hint';
     const hintText = document.createElement('span');
-    hintText.textContent = '尚未配置 AI 接口（支持 DeepSeek / OpenAI / Ollama）';
+    hintText.textContent = '尚未配置 AI 接口';
     const hintBtn = document.createElement('button');
     hintBtn.type = 'button';
     hintBtn.className = 'pc-qa-config-link';
@@ -854,9 +909,8 @@ class ReadingAnnotatorController {
     hintBtn.addEventListener('click', () => this.plugin?.openPluginSettings?.());
     this.qaConfigHintEl.append(hintText, hintBtn);
 
-    // Multi-turn AI follow-up section (auto-expands after first AI response)
     this.qaThreadWrapEl = document.createElement('div');
-    this.qaThreadWrapEl.className = 'pc-qa-thread-wrap';
+    this.qaThreadWrapEl.className = 'pc-qa-thread-wrap is-open';
     this.qaThreadEl = document.createElement('div');
     this.qaThreadEl.className = 'pc-qa-thread';
 
@@ -865,6 +919,21 @@ class ReadingAnnotatorController {
 
     const followRow = document.createElement('div');
     followRow.className = 'pc-qa-followup-row';
+    followRow.addEventListener('dragover', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+        followRow.classList.add('is-drag-over');
+      }
+    });
+    followRow.addEventListener('dragleave', () => followRow.classList.remove('is-drag-over'));
+    followRow.addEventListener('drop', async (e) => {
+      followRow.classList.remove('is-drag-over');
+      const files = Array.from(e.dataTransfer?.files || []).filter((f) => f.type.startsWith('image/'));
+      if (files.length) {
+        e.preventDefault();
+        await this.addPendingImages('qa', files);
+      }
+    });
 
     this.qaImgInputEl = document.createElement('input');
     this.qaImgInputEl.type = 'file';
@@ -881,7 +950,7 @@ class ReadingAnnotatorController {
     const qaImgBtn = document.createElement('button');
     qaImgBtn.type = 'button';
     qaImgBtn.className = 'pc-ai-attach-btn';
-    qaImgBtn.title = '上传图片（也支持 Ctrl+V 粘贴截图）';
+    qaImgBtn.title = '上传图片（或 Ctrl+V 粘贴）';
     qaImgBtn.innerHTML = ICON_IMAGE;
     qaImgBtn.addEventListener('click', () => this.qaImgInputEl.click());
 
@@ -902,48 +971,15 @@ class ReadingAnnotatorController {
     this.qaFollowSendBtn = document.createElement('button');
     this.qaFollowSendBtn.type = 'button';
     this.qaFollowSendBtn.className = 'pc-qa-send-btn';
-    this.qaFollowSendBtn.title = '发送追问';
+    this.qaFollowSendBtn.title = '发送';
     this.qaFollowSendBtn.innerHTML = ICON_SEND;
     this.qaFollowSendBtn.addEventListener('click', () => this.sendQaFollowUp());
     followRow.append(this.qaImgInputEl, qaImgBtn, this.qaFollowInputEl, this.qaFollowSendBtn);
     this.qaThreadWrapEl.append(this.qaThreadEl, this.qaImgStripEl, followRow);
 
-    // Footer
-    const qaFooter = document.createElement('div');
-    qaFooter.className = 'pc-note-pop-footer';
-    this.qaDelBtn = document.createElement('button');
-    this.qaDelBtn.type = 'button';
-    this.qaDelBtn.className = 'pc-note-btn is-danger';
-    this.qaDelBtn.textContent = '删除疑问';
-    this.qaDelBtn.addEventListener('click', () => this.deleteQaOnly());
-
-    const qaFooterRight = document.createElement('div');
-    qaFooterRight.className = 'pc-note-pop-actions';
-    const qaCancelBtn = document.createElement('button');
-    qaCancelBtn.type = 'button';
-    qaCancelBtn.className = 'pc-note-btn';
-    qaCancelBtn.textContent = '取消';
-    qaCancelBtn.addEventListener('click', () => this.hideQaPopover());
-
-    this.qaSaveBtn = document.createElement('button');
-    this.qaSaveBtn.type = 'button';
-    this.qaSaveBtn.className = 'pc-note-btn is-primary';
-    this.qaSaveBtn.textContent = '保存';
-    this.qaSaveBtn.addEventListener('click', () => this.saveQaFromPopover());
-    qaFooterRight.append(qaCancelBtn, this.qaSaveBtn);
-    qaFooter.append(this.qaDelBtn, qaFooterRight);
-
-    this.qaPopEl.append(
-      qaHead,
-      this.qaColorRowEl,
-      qLabelRow,
-      this.qaQuestionInputEl,
-      aLabelRow,
-      this.qaAnswerInputEl,
-      this.qaConfigHintEl,
-      this.qaThreadWrapEl,
-      qaFooter
-    );
+    rightPane.append(aiHead, this.qaConfigHintEl, this.qaThreadWrapEl);
+    qaBody.append(leftPane, rightPane);
+    this.qaPopEl.append(qaHead, qaBody);
     document.body.appendChild(this.qaPopEl);
 
     // 2B. Lightweight Hover Preview Card for existing notes & Q&A (hover to read, click to edit)
@@ -2039,12 +2075,13 @@ class ReadingAnnotatorController {
     this.editingQaCtx = Object.assign({}, ctx);
     this.qaChatHistory = [];
     this.qaPendingImages = [];
+    this.qaAnswerPreviewMode = false;
+    this.syncQaAnswerPreviewUI();
     this.renderPendingImageStrip('qa');
     this.qaThreadEl.replaceChildren();
-    this.qaThreadWrapEl.classList.remove('is-open');
     this.qaFollowInputEl.value = '';
 
-    const quote = ctx.selectedText.length > 36 ? ctx.selectedText.slice(0, 36) + '…' : ctx.selectedText;
+    const quote = ctx.selectedText.length > 48 ? ctx.selectedText.slice(0, 48) + '…' : ctx.selectedText;
     this.qaQuoteEl.textContent = `“${quote}”`;
 
     const initColor = ctx.existingMarkEl
@@ -2080,24 +2117,39 @@ class ReadingAnnotatorController {
     }, 20);
   }
 
-  positionQaPopover(rect) {
-    if (!rect || !this.qaPopEl) return;
+  toggleQaAnswerPreview(force = null) {
+    this.qaAnswerPreviewMode = typeof force === 'boolean' ? force : !this.qaAnswerPreviewMode;
+    this.syncQaAnswerPreviewUI();
+  }
+
+  syncQaAnswerPreviewUI() {
+    const isPrev = Boolean(this.qaAnswerPreviewMode);
+    if (this.qaAnswerPreviewToggleBtn) {
+      this.qaAnswerPreviewToggleBtn.textContent = isPrev ? '编辑' : '预览';
+    }
+    if (this.qaAnswerInputEl) this.qaAnswerInputEl.style.display = isPrev ? 'none' : '';
+    if (this.qaAnswerPreviewEl) {
+      this.qaAnswerPreviewEl.style.display = isPrev ? 'block' : 'none';
+      if (isPrev) {
+        const val = this.qaAnswerInputEl?.value?.trim() || '';
+        if (val) {
+          this.renderAiMarkdownInto(this.qaAnswerPreviewEl, val);
+        } else {
+          this.qaAnswerPreviewEl.innerHTML = `<span class="pc-hover-qa-empty">暂无解答内容</span>`;
+        }
+      }
+    }
+  }
+
+  positionQaPopover() {
+    if (!this.qaPopEl) return;
     const popRect = this.qaPopEl.getBoundingClientRect();
-    const popW = popRect.width || 388;
-    const popH = popRect.height || 340;
-
-    let left = rect.left + rect.width / 2 - popW / 2;
-    left = Math.max(14, Math.min(window.innerWidth - popW - 14, left));
-    let top = rect.bottom + 12;
-    if (top + popH > window.innerHeight - 16) {
-      top = Math.max(54, rect.top - popH - 12);
-    }
-    if (top + popH > window.innerHeight - 14) {
-      top = Math.max(54, window.innerHeight - popH - 14);
-    }
-
-    this.qaPopEl.style.left = `${Math.round(left)}px`;
-    this.qaPopEl.style.top = `${Math.round(top)}px`;
+    const popW = popRect.width || 820;
+    const popH = popRect.height || 540;
+    const left = Math.max(16, Math.round((window.innerWidth - popW) / 2));
+    const top = Math.max(52, Math.round((window.innerHeight - popH) / 2));
+    this.qaPopEl.style.left = `${left}px`;
+    this.qaPopEl.style.top = `${top}px`;
   }
 
   hideQaPopover() {
@@ -2293,8 +2345,6 @@ class ReadingAnnotatorController {
     this.qaAbortCtrl = ctrl;
     this.updateQaAiButtonState(true);
 
-    const shouldAutoWrite = autoFillAnswer && !this.qaAnswerInputEl.value.trim();
-
     try {
       let lastRenderAt = 0;
       let pendingTimer = null;
@@ -2307,10 +2357,6 @@ class ReadingAnnotatorController {
         signal: ctrl.signal,
         onChunk: (_delta, acc) => {
           assistantMsg.content = acc;
-          if (shouldAutoWrite) {
-            this.qaAnswerInputEl.value = acc;
-            this.qaAnswerInputEl.scrollTop = this.qaAnswerInputEl.scrollHeight;
-          }
           const elapsed = Date.now() - lastRenderAt;
           if (elapsed >= 180) {
             clearTimeout(pendingTimer);
@@ -2322,9 +2368,6 @@ class ReadingAnnotatorController {
       });
       clearTimeout(pendingTimer);
       assistantMsg.content = full || assistantMsg.content || '（未返回内容）';
-      if (shouldAutoWrite && full) {
-        this.qaAnswerInputEl.value = full.trim();
-      }
     } catch (err) {
       if (err?.name === 'AbortError') {
         assistantMsg.content = (assistantMsg.content || '') + '\n（已停止生成）';
@@ -2413,20 +2456,22 @@ class ReadingAnnotatorController {
         const useBtn = document.createElement('button');
         useBtn.type = 'button';
         useBtn.className = 'pc-qa-mini-act';
-        useBtn.textContent = '写入解答';
+        useBtn.textContent = '← 填入解答';
         useBtn.addEventListener('click', () => {
           this.qaAnswerInputEl.value = msg.content.trim();
-          this.showToast('已写入下方解答区');
+          if (this.qaAnswerPreviewMode) this.syncQaAnswerPreviewUI();
+          this.showToast('已填入左侧解答区');
         });
 
         const appendBtn = document.createElement('button');
         appendBtn.type = 'button';
         appendBtn.className = 'pc-qa-mini-act';
-        appendBtn.textContent = '追加到解答';
+        appendBtn.textContent = '← 追加';
         appendBtn.addEventListener('click', () => {
           const cur = this.qaAnswerInputEl.value.trim();
           this.qaAnswerInputEl.value = cur ? `${cur}\n\n${msg.content.trim()}` : msg.content.trim();
-          this.showToast('已追加到解答区');
+          if (this.qaAnswerPreviewMode) this.syncQaAnswerPreviewUI();
+          this.showToast('已追加到左侧解答区');
         });
 
         const copyBtn = document.createElement('button');
