@@ -3462,46 +3462,52 @@ class OutlineRailController {
       const targetHDom = this.findTargetVirtualHeading(outlineLeaf, scrollLine, atDocBottom);
 
       if (targetHDom) {
+        const now = performance.now();
+        const headingChanged = targetHDom !== this.lastTrackedHDom;
+        const cooldownOk = now - (this._lastAutoScrollAt || 0) >= 180;
         const canAutoScroll =
+          headingChanged &&
+          cooldownOk &&
           !this.isPointerInside &&
           !this.isDragging &&
           !this._inAutoScroll &&
           !outlineView?.searchQuery &&
           this.container.clientHeight > 80;
 
-        if (canAutoScroll && (targetHDom !== this.lastTrackedHDom || !forceRedraw)) {
+        if (canAutoScroll) {
           const selfEl = targetHDom.selfEl;
           const isMountedAndVisible = Boolean(selfEl?.isConnected && selfEl.offsetHeight > 0);
 
           if (!isMountedAndVisible) {
             const inf = outlineView?.tree?.infinityScroll;
             if (inf && typeof inf.findElementTop === 'function') {
-              this._inAutoScroll = true;
-              try {
-                inf.compute?.(true);
-                const itemTop = inf.findElementTop(targetHDom, inf.rootEl, inf.getRootTop?.() ?? 0);
-                if (typeof itemTop === 'number' && Number.isFinite(itemTop)) {
-                  const cHeight = this.container.clientHeight || 400;
-                  const maxScroll = Math.max(0, (this.container.scrollHeight || 0) - cHeight);
-                  const nextScroll = clamp(itemTop - cHeight * 0.38, 0, maxScroll);
-                  if (Math.abs(nextScroll - this.container.scrollTop) > 2) {
+              const itemTop = inf.findElementTop(targetHDom, inf.rootEl, inf.getRootTop?.() ?? 0);
+              if (typeof itemTop === 'number' && Number.isFinite(itemTop) && itemTop >= 0) {
+                const cHeight = this.container.clientHeight || 400;
+                const maxScroll = Math.max(0, (this.container.scrollHeight || 0) - cHeight);
+                const nextScroll = clamp(itemTop - cHeight * 0.38, 0, maxScroll);
+                if (Math.abs(nextScroll - this.container.scrollTop) > 24) {
+                  this._inAutoScroll = true;
+                  this._lastAutoScrollAt = now;
+                  try {
                     this.container.scrollTop = nextScroll;
                     inf.updateVirtualDisplay?.();
+                  } finally {
+                    this._inAutoScroll = false;
                   }
+                  this.lastTrackedHDom = targetHDom;
+                  this.plugin?.decorateOutlineItems?.();
+                  this.scheduleLayout();
+                  return;
                 }
-              } finally {
-                this._inAutoScroll = false;
               }
-              this.lastTrackedHDom = targetHDom;
-              this.plugin?.decorateOutlineItems?.();
-              this.scheduleLayout();
-              return;
             }
+            this.lastTrackedHDom = targetHDom;
           } else {
             const cRect = this.container.getBoundingClientRect();
             const iRect = selfEl.getBoundingClientRect();
-            const topEdge = cRect.top + 52;
-            const botEdge = cRect.bottom - 64;
+            const topEdge = cRect.top + 36;
+            const botEdge = cRect.bottom - 44;
             if (iRect.top < topEdge || iRect.bottom > botEdge) {
               const maxScroll = Math.max(0, this.container.scrollHeight - cRect.height);
               const nextScroll = clamp(
@@ -3509,8 +3515,9 @@ class OutlineRailController {
                 0,
                 maxScroll
               );
-              if (Math.abs(nextScroll - this.container.scrollTop) > 4) {
+              if (Math.abs(nextScroll - this.container.scrollTop) > 24) {
                 this._inAutoScroll = true;
+                this._lastAutoScrollAt = now;
                 try {
                   this.container.scrollTop = nextScroll;
                   outlineView?.tree?.infinityScroll?.updateVirtualDisplay?.();
@@ -3525,6 +3532,8 @@ class OutlineRailController {
             }
             this.lastTrackedHDom = targetHDom;
           }
+        } else if (headingChanged) {
+          this.lastTrackedHDom = targetHDom;
         }
 
         if (this.rows.length) {
