@@ -1,7 +1,7 @@
 {
   "id": "apple-tree-rail",
   "name": "ChatGPT Companion & Tree Rail",
-  "version": "1.5.5",
+  "version": "1.6.0",
   "minAppVersion": "1.5.0",
   "description": "High-performance zero-iframe DIL card renderer (lazy hydration + shared CSSOM), zero-reflow SVG fluid docks, composited clip-path centered tabs, conversation reader, and single-path SVG tree rail.",
   "author": "Antigravity",

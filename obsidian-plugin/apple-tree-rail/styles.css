@@ -1744,3 +1744,606 @@ body.styled-scrollbars .mod-right-split ::-webkit-scrollbar-thumb:hover,
   border: 1px solid var(--gpt-border-subtle, rgba(0, 0, 0, 0.08));
   font-size: 0.95em;
 }
+
+
+/* ==========================================================================
+   Part 6: Reading-Mode Live Annotator (5-Color Highlights, Inline Notes & Drawer)
+   ========================================================================== */
+body {
+  --pc-hl-yellow: rgba(255, 224, 102, 0.48);
+  --pc-hl-green: rgba(134, 224, 170, 0.42);
+  --pc-hl-blue: rgba(132, 202, 255, 0.40);
+  --pc-hl-pink: rgba(255, 168, 198, 0.42);
+  --pc-hl-purple: rgba(198, 170, 255, 0.42);
+  --pc-note-line: rgba(217, 119, 87, 0.72);
+  --pc-pop-bg: rgba(252, 252, 254, 0.92);
+  --pc-pop-shadow: 0 12px 34px rgba(0, 0, 0, 0.11), 0 2px 8px rgba(0, 0, 0, 0.05), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+body.theme-dark {
+  --pc-hl-yellow: rgba(235, 190, 62, 0.28);
+  --pc-hl-green: rgba(72, 199, 126, 0.26);
+  --pc-hl-blue: rgba(76, 168, 255, 0.26);
+  --pc-hl-pink: rgba(242, 122, 162, 0.26);
+  --pc-hl-purple: rgba(174, 134, 255, 0.28);
+  --pc-note-line: rgba(224, 139, 109, 0.78);
+  --pc-pop-bg: rgba(32, 32, 36, 0.92);
+  --pc-pop-shadow: 0 16px 42px rgba(0, 0, 0, 0.48), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+}
+
+/* Rendered Highlights & Underlines inside Reading View */
+.markdown-rendered mark {
+  background-color: var(--pc-hl-yellow);
+  color: inherit;
+  padding: 0.05em 0.18em;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: filter 140ms ease, background-color 140ms ease;
+}
+
+.markdown-rendered mark:hover {
+  filter: brightness(0.96);
+}
+
+body.theme-dark .markdown-rendered mark:hover {
+  filter: brightness(1.14);
+}
+
+.markdown-rendered mark.pc-hl-yellow { background-color: var(--pc-hl-yellow); }
+.markdown-rendered mark.pc-hl-green  { background-color: var(--pc-hl-green); }
+.markdown-rendered mark.pc-hl-blue   { background-color: var(--pc-hl-blue); }
+.markdown-rendered mark.pc-hl-pink   { background-color: var(--pc-hl-pink); }
+.markdown-rendered mark.pc-hl-purple { background-color: var(--pc-hl-purple); }
+.markdown-rendered mark.pc-note-only { background-color: transparent; padding: 0; }
+
+/* WeRead-style dashed underline + micro dot indicator for highlights with personal notes */
+.markdown-rendered mark.pc-has-note {
+  border-bottom: 1.5px dashed var(--pc-note-line);
+  padding-bottom: 1px;
+  border-bottom-left-radius: 1px;
+  border-bottom-right-radius: 1px;
+}
+
+.markdown-rendered mark.pc-has-note::after {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 3px;
+  border-radius: 999px;
+  background-color: var(--gpt-rail-dot, #d97757);
+  vertical-align: super;
+  opacity: 0.85;
+}
+
+.markdown-rendered u.pc-u {
+  text-decoration: none;
+  border-bottom: 1.6px solid var(--gpt-rail-dot, #d97757);
+  padding-bottom: 1px;
+  cursor: pointer;
+}
+
+@keyframes pcFlashPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 119, 87, 0); }
+  35% { box-shadow: 0 0 0 4px rgba(217, 119, 87, 0.34); }
+}
+
+.markdown-rendered .pc-flash-pulse {
+  animation: pcFlashPulse 950ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Top Right Bar Annotation Summary Button + Micro Count Badge */
+.apple-top-annot-btn {
+  position: relative;
+}
+
+.apple-top-annot-btn.has-items::after {
+  content: attr(data-count);
+  position: absolute;
+  top: 0px;
+  right: -1px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background-color: var(--gpt-rail-dot, #d97757);
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* 1. Floating Selection Capsule Toolbar */
+.pc-annot-toolbar {
+  position: fixed;
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background-color: var(--pc-pop-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--pc-pop-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 6px, 0) scale(0.95);
+  transition:
+    opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+
+.pc-annot-toolbar.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.pc-annot-toolbar.is-copy-only .pc-annot-colors,
+.pc-annot-toolbar.is-copy-only .pc-annot-sep,
+.pc-annot-toolbar.is-copy-only .pc-annot-tool-btn:not([aria-label="复制选中文本"]) {
+  display: none !important;
+}
+
+.pc-annot-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pc-annot-color-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 999px;
+  background: transparent !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 130ms cubic-bezier(0.23, 1, 0.32, 1), background-color 120ms ease;
+}
+
+.pc-annot-color-btn:hover {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+  transform: scale(1.12);
+}
+
+.pc-annot-color-btn:active {
+  transform: scale(0.92);
+}
+
+.pc-annot-color-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+  transition: transform 130ms ease, box-shadow 130ms ease;
+}
+
+.pc-annot-color-btn.is-active .pc-annot-color-dot {
+  box-shadow: 0 0 0 2px var(--pc-pop-bg), 0 0 0 3.5px var(--apple-tabs-active-fg);
+}
+
+.pc-annot-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background-color: var(--apple-rim-hi);
+  opacity: 0.7;
+}
+
+.pc-annot-tool-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 999px;
+  background: transparent !important;
+  color: var(--apple-tabs-muted-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease, transform 130ms ease;
+}
+
+.pc-annot-tool-btn:hover {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+  color: var(--apple-tabs-active-fg);
+}
+
+.pc-annot-tool-btn:active {
+  transform: scale(0.92);
+}
+
+.pc-annot-tool-btn.is-clear-btn:hover {
+  color: #e5484d;
+}
+
+/* 2. WeRead-Style Inline Note Popover */
+.pc-note-popover {
+  position: fixed;
+  z-index: 910;
+  width: 306px;
+  padding: 12px;
+  border-radius: 16px;
+  background-color: var(--pc-pop-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--pc-pop-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 6px, 0) scale(0.96);
+  transition:
+    opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pc-note-popover.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.pc-note-pop-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pc-note-pop-quote {
+  font-size: 11.5px;
+  color: var(--apple-tabs-muted-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.pc-note-pop-input {
+  width: 100%;
+  min-height: 70px;
+  resize: vertical;
+  padding: 8px 10px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--apple-rim-mid) !important;
+  background-color: var(--apple-tabs-track-fill) !important;
+  color: var(--apple-tabs-active-fg) !important;
+  font-family: var(--font-text);
+  font-size: 13px;
+  line-height: 1.55;
+  box-sizing: border-box;
+}
+
+.pc-note-pop-input:focus {
+  outline: none !important;
+  border-color: rgba(0, 113, 227, 0.45) !important;
+  box-shadow: 0 0 0 2.5px rgba(0, 113, 227, 0.12) !important;
+}
+
+.pc-note-pop-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 9px;
+}
+
+.pc-note-pop-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.pc-note-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 26px;
+  padding: 0 11px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--apple-rim-mid) !important;
+  background: transparent !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  font-size: 12px !important;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.pc-note-btn:hover {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+  color: var(--apple-tabs-active-fg) !important;
+}
+
+.pc-note-btn.is-primary {
+  background-color: var(--apple-tabs-active-fg) !important;
+  border-color: transparent !important;
+  color: var(--background-primary, #ffffff) !important;
+}
+
+.pc-note-btn.is-primary:hover {
+  opacity: 0.88;
+}
+
+.pc-note-btn.is-danger {
+  border-color: transparent !important;
+  color: #e5484d !important;
+  padding: 0 6px !important;
+}
+
+.pc-note-btn.is-danger:hover {
+  background-color: rgba(229, 72, 77, 0.1) !important;
+}
+
+.pc-icon-mini-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 999px;
+  background: transparent !important;
+  color: var(--apple-tabs-muted-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.pc-icon-mini-btn:hover {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+  color: var(--apple-tabs-active-fg);
+}
+
+/* 3. Per-Note Annotations Summary Drawer */
+.pc-summary-drawer {
+  position: fixed;
+  top: 50px;
+  right: 22px;
+  width: 324px;
+  max-height: calc(100vh - 78px);
+  z-index: 880;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background-color: var(--pc-pop-bg);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: var(--pc-pop-shadow);
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, -8px, 0) scale(0.97);
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pc-summary-drawer.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.pc-summary-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 8px 14px;
+}
+
+.pc-summary-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pc-summary-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--apple-tabs-active-fg);
+}
+
+.pc-summary-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: var(--apple-tabs-track-fill);
+  color: var(--apple-tabs-muted-fg);
+}
+
+.pc-summary-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pc-summary-export-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 24px;
+  padding: 0 9px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--apple-rim-mid) !important;
+  background: transparent !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  font-size: 11.5px !important;
+  font-weight: 500;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+.pc-summary-export-btn:hover {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+  color: var(--apple-tabs-active-fg) !important;
+}
+
+.pc-summary-filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 14px 10px 14px;
+  border-bottom: 1px solid var(--apple-rim-lo);
+}
+
+.pc-filter-chip {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 23px;
+  padding: 0 9px !important;
+  border-radius: 999px !important;
+  border: none !important;
+  box-shadow: none !important;
+  background-color: transparent !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  font-size: 11.5px !important;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.pc-filter-chip.is-color-chip {
+  width: 23px;
+  padding: 0 !important;
+}
+
+.pc-filter-chip:hover {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+  color: var(--apple-tabs-active-fg) !important;
+}
+
+.pc-filter-chip.is-active {
+  background-color: var(--apple-tabs-track-fill) !important;
+  color: var(--apple-tabs-active-fg) !important;
+  box-shadow: inset 0 0 0 1px var(--apple-rim-mid) !important;
+}
+
+.pc-filter-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.pc-summary-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px 12px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pc-summary-empty {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--apple-tabs-muted-fg);
+}
+
+.pc-summary-item {
+  display: flex;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background-color: var(--apple-tabs-track-fill);
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.pc-summary-item:hover {
+  background-color: var(--apple-tabs-ghost-bg);
+}
+
+.pc-summary-color-bar {
+  width: 3px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background-color: #f5c842;
+}
+
+.pc-summary-item.is-color-yellow .pc-summary-color-bar    { background-color: #f5c842; }
+.pc-summary-item.is-color-green .pc-summary-color-bar     { background-color: #4cc38a; }
+.pc-summary-item.is-color-blue .pc-summary-color-bar      { background-color: #4da3ff; }
+.pc-summary-item.is-color-pink .pc-summary-color-bar      { background-color: #f07ba2; }
+.pc-summary-item.is-color-purple .pc-summary-color-bar    { background-color: #a87ffb; }
+.pc-summary-item.is-color-underline .pc-summary-color-bar { background-color: var(--gpt-rail-dot, #d97757); }
+.pc-summary-item.is-color-none .pc-summary-color-bar      { background-color: var(--gpt-rail-dot, #d97757); }
+
+.pc-summary-item-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pc-summary-item-text {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--apple-tabs-active-fg);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pc-summary-item-note {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background-color: var(--apple-tabs-active-bg);
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--apple-tabs-muted-fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pc-summary-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  gap: 6px;
+}
+
+.pc-summary-item-loc {
+  font-size: 11px;
+  color: var(--apple-tabs-muted-fg);
+  opacity: 0.78;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-summary-item-acts {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.pc-summary-item:hover .pc-summary-item-acts {
+  opacity: 1;
+}

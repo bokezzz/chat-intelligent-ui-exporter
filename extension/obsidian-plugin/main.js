@@ -18,6 +18,7 @@ const DEFAULT_SETTINGS = {
   enableCardRenderer: true,
   enableConversationView: true,
   enableTreeRail: true,
+  enableReadingAnnotator: true,
   autoExternalizeCards: true,
   leftDrawerClosed: null,
   rightDrawerClosed: null,
@@ -1975,6 +1976,17 @@ class CenteredClipTabBar {
       }
     });
 
+    this.annotSummaryBtn = document.createElement('button');
+    this.annotSummaryBtn.type = 'button';
+    this.annotSummaryBtn.className = 'apple-top-tool-btn apple-top-annot-btn';
+    this.annotSummaryBtn.title = '本篇高亮与批注汇总';
+    this.annotSummaryBtn.innerHTML = `<svg viewBox="0 0 16 16" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="m9.8 2.4 3.8 3.8-6.4 6.4H3.4V8.8l6.4-6.4Z"/><path d="M8.2 4 12 7.8"/><line x1="2.5" y1="13.8" x2="13.5" y2="13.8"/></svg>`;
+    this.annotSummaryBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.plugin.annotator?.toggleSummaryDrawer();
+    });
+
     this.rightToggleBtn = document.createElement('button');
     this.rightToggleBtn.type = 'button';
     this.rightToggleBtn.className = 'apple-top-tool-btn';
@@ -1986,6 +1998,7 @@ class CenteredClipTabBar {
 
     this.rightToolsEl.append(
       this.modeToggleBtn,
+      this.annotSummaryBtn,
       this.moreMenuBtn,
       tabListBtn,
       this.rightToggleBtn
@@ -3617,6 +3630,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.rightCapsule = null;
     this.outlineRail = null;
     this.centerTabBar = null;
+    this.annotator = null;
     this.leftDrawerClosed = false;
     this.rightDrawerClosed = false;
     this._drawerWarmReady = false;
@@ -3716,12 +3730,21 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     };
     document.addEventListener('click', this.onDocClick, true);
 
+    this.addCommand({
+      id: 'toggle-annotations-panel',
+      name: '打开或关闭本篇标注汇总面板',
+      callback: () => {
+        this.annotator?.toggleSummaryDrawer();
+      }
+    });
+
     this.app.workspace.onLayoutReady(() => {
       if (this._unloaded) return;
       this.syncFluidChrome();
       this.syncExplorers();
       this.syncConversationViews(false);
       this.observeOutlinePanel();
+      this.syncAnnotator();
       if (this.settings.autoExternalizeCards) {
         setTimeout(() => {
           if (!this._unloaded) this.externalizeBloatedVaultNotes();
@@ -3738,6 +3761,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on('modify', (file) => {
         this.scheduleAutoExternalize(file);
+        this.annotator?.scheduleSummaryBadgeUpdate();
       })
     );
 
@@ -3749,6 +3773,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         this.syncExplorers();
         this.scheduleConversationSync();
         this.observeOutlinePanel();
+        this.annotator?.scheduleSummaryBadgeUpdate();
       })
     );
 
@@ -3756,6 +3781,8 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       this.app.workspace.on('active-leaf-change', () => {
         this.centerTabBar?.scheduleSync(false);
         this.outlineRail?.scheduleLayout();
+        this.annotator?.scheduleSummaryBadgeUpdate();
+        if (this.annotator?.summaryOpen) this.annotator.renderSummaryList();
       })
     );
 
@@ -3775,6 +3802,8 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         this.centerTabBar?.scheduleSync(false);
         this.scheduleConversationSync();
         this.outlineRail?.scheduleLayout();
+        this.annotator?.scheduleSummaryBadgeUpdate();
+        if (this.annotator?.summaryOpen) this.annotator.renderSummaryList();
       })
     );
 
@@ -4428,7 +4457,35 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     await this.saveData(this.settings);
     this.syncFluidChrome();
     this.syncExplorers();
+    this.syncAnnotator();
     await this.syncConversationViews(true);
+  }
+
+  async syncAnnotator() {
+    if (!this.settings.enableReadingAnnotator) {
+      this.annotator?.destroy();
+      this.annotator = null;
+      return;
+    }
+    if (this.annotator) {
+      this.annotator.scheduleSummaryBadgeUpdate();
+      return;
+    }
+    try {
+      let mod = null;
+      const pluginDir = this.manifest?.dir;
+      if (pluginDir && this.app?.vault?.adapter?.read) {
+        const code = await this.app.vault.adapter.read(`${pluginDir}/annotator.js`);
+        const fakeMod = { exports: {} };
+        new Function('module', 'exports', code)(fakeMod, fakeMod.exports);
+        mod = fakeMod.exports;
+      }
+      if (!this._unloaded && mod?.ReadingAnnotatorController) {
+        this.annotator = new mod.ReadingAnnotatorController(this.app, this);
+      }
+    } catch (err) {
+      console.error('[apple-tree-rail] Failed to load annotator.js:', err);
+    }
   }
 
   isPathChatGptFast(sourcePath) {
@@ -5458,6 +5515,8 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.rightCapsule = null;
     this.outlineRail?.destroy();
     this.outlineRail = null;
+    this.annotator?.destroy();
+    this.annotator = null;
     this.centerTabBar?.destroy();
     this.centerTabBar = null;
     this.rightWakePill?.remove();
@@ -5530,6 +5589,16 @@ class CompanionSettingTab extends PluginSettingTab {
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.enableTreeRail).onChange(async (value) => {
           this.plugin.settings.enableTreeRail = value;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName('Reading-mode live highlighter & inline annotations')
+      .setDesc('Select text in Reading View to pop up a floating capsule toolbar for 5-color highlights, inline notes, bold/underline, and a per-note summary drawer.')
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.enableReadingAnnotator).onChange(async (value) => {
+          this.plugin.settings.enableReadingAnnotator = value;
           await this.plugin.saveSettings();
         })
       );
