@@ -1947,11 +1947,32 @@ class CenteredClipTabBar {
     this.moreMenuBtn.className = 'apple-top-tool-btn';
     this.moreMenuBtn.title = '更多选项';
     this.moreMenuBtn.innerHTML = MORE_DOTS_SVG;
+    this.moreMenuBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.moreMenuBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       const leaf = this.currentMainLeaf || this.app.workspace.activeLeaf;
-      const container = leaf?.view?.containerEl;
+      const view = leaf?.view;
+      if (view && typeof view.onPaneMenu === 'function') {
+        const menu = new Menu();
+        if (typeof menu.setUseNativeMenu === 'function') menu.setUseNativeMenu(false);
+        view.onPaneMenu(menu, 'more-options');
+        const r = this.moreMenuBtn.getBoundingClientRect();
+        menu.showAtPosition({ x: Math.round(r.right), y: Math.round(r.bottom + 6) });
+        requestAnimationFrame(() => {
+          const menus = document.querySelectorAll('body > .menu');
+          const menuEl = menus[menus.length - 1];
+          if (menuEl) {
+            menuEl.classList.add('pc-pane-more-menu');
+            const mw = menuEl.offsetWidth || 220;
+            const left = clamp(Math.round(r.right - mw), 12, Math.max(12, window.innerWidth - mw - 12));
+            menuEl.style.left = `${left}px`;
+            menuEl.style.top = `${Math.round(r.bottom + 6)}px`;
+          }
+        });
+        return;
+      }
+      const container = view?.containerEl;
       const nativeMore =
         container?.querySelector(
           '.view-header .view-actions .view-action[aria-label*="更多"], .view-header .view-actions .view-action[aria-label*="More"]'
@@ -3680,7 +3701,7 @@ const MENU_QUICK_RULES = [
   { key: 'bookmark', label: '收藏', re: /^(?:收藏|取消收藏|Bookmark|Unbookmark|Edit bookmark)/i },
   { key: 'duplicate', label: '副本', re: /^(?:创建副本|Make a copy)/i },
   { key: 'reveal', label: '定位', re: /^(?:在系统资源管理器中显示|在访达中显示|Show in system explorer|Reveal in Finder|Show in folder)/i },
-  { key: 'delete', label: '删除', re: /^(?:删除|Delete)$/i, isWarning: true },
+  { key: 'delete', label: '删除', re: /^(?:删除|删除文件|Delete|Delete file)$/i, isWarning: true },
   // Blank explorer context quick actions
   { key: 'newNote', label: '笔记', re: /^新建笔记$/ },
   { key: 'newFolder', label: '文件夹', re: /^新建文件夹$/ },
@@ -3703,6 +3724,9 @@ const MENU_QUICK_RULES = [
 
 const MENU_LOW_FREQ_PLUGIN_RE =
   /^(?:Git\s|加入\s\.gitignore|Linter\s忽略|格式化文件|格式化文件夹|更换图标|移除图标|更换颜色|移除颜色|Ignore\s(?:file|folder)\sin\sLinter|Change\sicon|Remove\sicon)/i;
+
+const MENU_PANE_LOW_FREQ_RE =
+  /^(?:阅读视图|实时预览|源码模式|在标签页中显示反向链接|将该笔记合并到|增加笔记属性|替换|打开版本历史|打开当前笔记的|使用默认应用打开|在文件列表中显示当前文件|查看文件属性|Reading view|Live Preview|Source mode|Show backlinks|Merge entire file|Add file property|Replace|Open version history|Open in default app|Reveal file in navigation|File info)/i;
 
 const MENU_EXTRA_ICONS = {
   locate: `<svg viewBox="0 0 16 16" width="14.5" height="14.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>`,
@@ -3857,20 +3881,29 @@ class FluidMenuEnhancer {
       scrollEl.prepend(extraGroup);
     }
 
-    // 4. Fold low-frequency third-party plugin items (Git / Linter / Iconize) into an expandable drawer
-    const lowFreqItems = allItems.filter((el) => {
+    // 4. Fold low-frequency third-party plugin items (and secondary pane-more items) into an expandable drawer
+    const isPaneMoreMenu =
+      menuEl.classList.contains('pc-pane-more-menu') ||
+      (titlesSet.has('左右分屏') && titlesSet.has('上下分屏'));
+    const allCandidateItems = Array.from(scrollEl.querySelectorAll('.menu-item:not(.is-label)'));
+    const lowFreqItems = allCandidateItems.filter((el) => {
       if (el.classList.contains('pc-promoted-hidden')) return false;
       const title = el.querySelector('.menu-item-title')?.textContent?.trim() || '';
-      return MENU_LOW_FREQ_PLUGIN_RE.test(title);
+      if (MENU_LOW_FREQ_PLUGIN_RE.test(title)) return true;
+      if (isPaneMoreMenu && (el.classList.contains('is-disabled') || MENU_PANE_LOW_FREQ_RE.test(title))) {
+        return true;
+      }
+      return false;
     });
 
     if (lowFreqItems.length >= 2) {
       const sep = document.createElement('div');
       sep.className = 'menu-separator';
 
+      const toggleLabel = isPaneMoreMenu ? '更多选项' : '更多插件操作';
       const toggleRow = document.createElement('div');
       toggleRow.className = 'pc-menu-more-toggle';
-      toggleRow.innerHTML = `<span class="pc-menu-more-left">${MENU_EXTRA_ICONS.plugins}<span>更多插件操作</span><span class="pc-menu-more-badge">${lowFreqItems.length}</span></span><span class="pc-menu-more-chevron">${MENU_EXTRA_ICONS.chevron}</span>`;
+      toggleRow.innerHTML = `<span class="pc-menu-more-left">${MENU_EXTRA_ICONS.plugins}<span>${toggleLabel}</span><span class="pc-menu-more-badge">${lowFreqItems.length}</span></span><span class="pc-menu-more-chevron">${MENU_EXTRA_ICONS.chevron}</span>`;
 
       const moreBox = document.createElement('div');
       moreBox.className = 'pc-menu-more-box';
