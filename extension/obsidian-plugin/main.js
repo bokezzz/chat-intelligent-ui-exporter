@@ -3177,6 +3177,14 @@ class OutlineRailController {
     const row = this.rows.find((r) => r.el === clickedSelfEl);
     const targetLine = row?.startLine ?? -1;
 
+    // Lock active-heading highlight during the 38px breathing-room adjustment
+    // so nudging scrollTop up by 38px NEVER flashes the highlight back to the previous heading!
+    if (row) {
+      this._jumpLockUntil = performance.now() + 360;
+      this._jumpLockRow = row;
+      this.lastTrackedHDom = row.hDom || this.lastTrackedHDom;
+    }
+
     const adjust = () => {
       const mdView = this.getActiveMainMarkdownView();
       if (!mdView || mdView.getMode?.() !== 'preview') return;
@@ -3198,7 +3206,6 @@ class OutlineRailController {
       const relTop = tRect.top - pRect.top;
       if (relTop >= -24 && relTop < padPx - 2) {
         previewEl.scrollTop = Math.max(0, previewEl.scrollTop - (padPx - relTop));
-        renderer.updateVirtualDisplay?.();
       }
     };
 
@@ -3446,6 +3453,19 @@ class OutlineRailController {
 
   /* Smart Virtual TOC Auto-Follow + O(N) In-Memory Scroll-Spy */
   updateActiveReadingRow(forceRedraw = false) {
+    if (this._jumpLockUntil && performance.now() < this._jumpLockUntil && this._jumpLockRow?.el?.isConnected) {
+      const locked = this._jumpLockRow;
+      if (this.activeRow !== locked) {
+        this.activeRow?.el?.classList.remove('is-active-reading');
+        this.activeRow = locked;
+        locked.el.classList.add('is-active-reading');
+        this.targetCursorY = locked.centerY;
+        this.drawWaveTicks();
+        this.ensureSpringLoop();
+      }
+      return;
+    }
+
     const mdView = this.getActiveMainMarkdownView();
     const scrollLine = mdView?.currentMode?.getScroll?.();
     const outlineLeaf = this.app.workspace.getLeavesOfType('outline')[0];
@@ -3464,7 +3484,7 @@ class OutlineRailController {
       if (targetHDom) {
         const now = performance.now();
         const headingChanged = targetHDom !== this.lastTrackedHDom;
-        const cooldownOk = now - (this._lastAutoScrollAt || 0) >= 180;
+        const cooldownOk = now - (this._lastAutoScrollAt || 0) >= 220;
         const canAutoScroll =
           headingChanged &&
           cooldownOk &&
@@ -3486,23 +3506,17 @@ class OutlineRailController {
                 const cHeight = this.container.clientHeight || 400;
                 const maxScroll = Math.max(0, (this.container.scrollHeight || 0) - cHeight);
                 const nextScroll = clamp(itemTop - cHeight * 0.38, 0, maxScroll);
-                if (Math.abs(nextScroll - this.container.scrollTop) > 24) {
+                if (Math.abs(nextScroll - this.container.scrollTop) > 28) {
                   this._inAutoScroll = true;
                   this._lastAutoScrollAt = now;
                   try {
                     this.container.scrollTop = nextScroll;
-                    inf.updateVirtualDisplay?.();
                   } finally {
                     this._inAutoScroll = false;
                   }
-                  this.lastTrackedHDom = targetHDom;
-                  this.plugin?.decorateOutlineItems?.();
-                  this.scheduleLayout();
-                  return;
                 }
               }
             }
-            this.lastTrackedHDom = targetHDom;
           } else {
             const cRect = this.container.getBoundingClientRect();
             const iRect = selfEl.getBoundingClientRect();
@@ -3515,23 +3529,18 @@ class OutlineRailController {
                 0,
                 maxScroll
               );
-              if (Math.abs(nextScroll - this.container.scrollTop) > 24) {
+              if (Math.abs(nextScroll - this.container.scrollTop) > 28) {
                 this._inAutoScroll = true;
                 this._lastAutoScrollAt = now;
                 try {
                   this.container.scrollTop = nextScroll;
-                  outlineView?.tree?.infinityScroll?.updateVirtualDisplay?.();
                 } finally {
                   this._inAutoScroll = false;
                 }
-                this.lastTrackedHDom = targetHDom;
-                this.plugin?.decorateOutlineItems?.();
-                this.scheduleLayout();
-                return;
               }
             }
-            this.lastTrackedHDom = targetHDom;
           }
+          this.lastTrackedHDom = targetHDom;
         } else if (headingChanged) {
           this.lastTrackedHDom = targetHDom;
         }

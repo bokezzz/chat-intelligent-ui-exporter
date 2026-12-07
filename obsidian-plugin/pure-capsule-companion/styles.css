@@ -2197,15 +2197,23 @@ body.styled-scrollbars .mod-right-split ::-webkit-scrollbar-thumb:hover,
   fill: none;
 }
 
-/* Narrow rail scrub zone (0..11px around RAIL_X=8.5) so it NEVER overlaps `.collapse-icon` (12..26px)! */
+/* Narrow rail scrub zone (3..10px around RAIL_X=8.5) with clean pointer cursor,
+   kept strictly below `.collapse-icon` so fold arrows are ALWAYS clickable! */
 .apple-outline-rail-hit {
   position: absolute;
-  left: 0;
+  left: 3px;
   top: 0;
-  width: 11px;
-  z-index: 4;
-  cursor: ns-resize;
+  width: 8px;
+  z-index: 2;
+  cursor: pointer;
   background: transparent;
+}
+
+.mod-right-split .workspace-leaf-content[data-type="outline"] .collapse-icon,
+.mod-right-split .workspace-leaf-content[data-type="outline"] .gpt-turn-collapse-btn {
+  position: relative;
+  z-index: 6 !important;
+  cursor: pointer !important;
 }
 
 /* Uniform zero-jitter left alignment regardless of whether a heading has child subheadings */
