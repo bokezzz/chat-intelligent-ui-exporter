@@ -3596,29 +3596,79 @@ class OutlineRailController {
 
 /* ==========================================================================
    Engine 4: FluidMenuEnhancer
-   Upgrades native Obsidian `.menu` popups with a top Quick-Action Capsule Row
-   (promoting high-frequency actions) + magnetic sliding hover highlight pill.
+   Upgrades native Obsidian `.menu` popups with:
+   1. Automatic zh-CN localization for common third-party plugin menu items
+   2. Top Quick-Action Capsule Row (file, folder, blank explorer, reading view)
+   3. Useful extra explorer utilities on blank space right-click
+   4. Collapsible "More Plugin Actions" drawer for low-frequency Git/Linter/Icon items
+   5. Magnetic sliding hover highlight pill
    ========================================================================== */
+const MENU_ZH_MAP = new Map([
+  ['git: stage', 'Git 暂存'],
+  ['git: unstage', 'Git 取消暂存'],
+  ['git: add to .gitignore', '加入 .gitignore'],
+  ['ignore folder in linter', 'Linter 忽略此文件夹'],
+  ['ignore file in linter', 'Linter 忽略此文件'],
+  ['lint folder', '格式化文件夹'],
+  ['lint file', '格式化文件'],
+  ['create new note from template', '从模板新建笔记'],
+  ['change icon', '更换图标'],
+  ['remove icon', '移除图标'],
+  ['change color', '更换颜色'],
+  ['remove color', '移除颜色'],
+  ['copy path', '复制路径'],
+  ['copy relative path', '复制相对路径'],
+  ['show in system explorer', '在系统资源管理器中显示'],
+  ['reveal in finder', '在访达中显示'],
+  ['open in default app', '使用默认应用打开'],
+  ['make a copy', '创建副本'],
+  ['new note', '新建笔记'],
+  ['new folder', '新建文件夹'],
+  ['new canvas', '新建白板'],
+  ['new base', '新建数据库']
+]);
+
 const MENU_QUICK_RULES = [
+  // File / Folder context quick actions
   { key: 'rename', label: '重命名', re: /^(?:重命名|Rename)(?:$|\s|\.)/i },
   { key: 'bookmark', label: '收藏', re: /^(?:收藏|取消收藏|Bookmark|Unbookmark|Edit bookmark)/i },
   { key: 'duplicate', label: '副本', re: /^(?:创建副本|Make a copy)/i },
   { key: 'reveal', label: '定位', re: /^(?:在系统资源管理器中显示|在访达中显示|Show in system explorer|Reveal in Finder|Show in folder)/i },
   { key: 'delete', label: '删除', re: /^(?:删除|Delete)$/i, isWarning: true },
+  // Blank explorer context quick actions
+  { key: 'newNote', label: '笔记', re: /^新建笔记$/ },
+  { key: 'newFolder', label: '文件夹', re: /^新建文件夹$/ },
+  { key: 'newCanvas', label: '白板', re: /^新建白板$/ },
+  { key: 'newTemplate', label: '模板', re: /^从模板新建笔记$/ },
+  { key: 'newBase', label: '数据库', re: /^新建数据库$/ },
+  // Reading view context quick actions
   { key: 'editMode', label: '编辑', re: /^切换到编辑模式$/ },
   { key: 'highlight', label: '高亮', re: /^荧光高亮$/ },
   { key: 'addNote', label: '批注', re: /^(?:写批注|编辑批注)$/ },
   { key: 'findInPage', label: '查找', re: /^页内查找$/ },
   { key: 'annotSummary', label: '标注', re: /^本篇标注汇总$/ },
   { key: 'toggleOutline', label: '大纲', re: /^(?:展开大纲|收起大纲)$/ },
+  // Editor clipboard quick actions
   { key: 'cut', label: '剪切', re: /^(?:剪切|Cut)$/i },
   { key: 'copy', label: '复制', re: /^(?:复制|复制选中内容|Copy)$/i },
   { key: 'paste', label: '粘贴', re: /^(?:粘贴|Paste)$/i },
   { key: 'pastePlain', label: '纯文本', re: /^(?:粘贴为纯文本|Paste as plain text)/i }
 ];
 
+const MENU_LOW_FREQ_PLUGIN_RE =
+  /^(?:Git\s|加入\s\.gitignore|Linter\s忽略|格式化文件|格式化文件夹|更换图标|移除图标|更换颜色|移除颜色|Ignore\s(?:file|folder)\sin\sLinter|Change\sicon|Remove\sicon)/i;
+
+const MENU_EXTRA_ICONS = {
+  locate: `<svg viewBox="0 0 16 16" width="14.5" height="14.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2"/></svg>`,
+  collapseAll: `<svg viewBox="0 0 16 16" width="14.5" height="14.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 5.5 3.5-3 3.5 3"/><path d="m4.5 10.5 3.5 3 3.5-3"/></svg>`,
+  folderOpen: `<svg viewBox="0 0 16 16" width="14.5" height="14.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.4 1.6h4.6A1.5 1.5 0 0 1 14 6.1v5.4A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5v-7Z"/></svg>`,
+  plugins: `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="11" cy="8" r="1.1"/></svg>`,
+  chevron: `<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg>`
+};
+
 class FluidMenuEnhancer {
-  constructor() {
+  constructor(app = null) {
+    this.app = app;
     this.enhanced = new WeakSet();
     this.observer = new MutationObserver((mutations) => {
       for (const m of mutations) {
@@ -3632,6 +3682,32 @@ class FluidMenuEnhancer {
     this.observer.observe(document.body, { childList: true, subtree: false });
   }
 
+  localizeMenuItems(allItems) {
+    for (const el of allItems) {
+      const titleEl = el.querySelector('.menu-item-title');
+      if (!titleEl) continue;
+      const raw = titleEl.textContent?.trim() || '';
+      if (!raw) continue;
+      const zh = MENU_ZH_MAP.get(raw.toLowerCase());
+      if (zh) {
+        titleEl.textContent = zh;
+      }
+    }
+  }
+
+  makeCustomMenuItem(label, svgHtml, onClick) {
+    const item = document.createElement('div');
+    item.className = 'menu-item tappable';
+    item.innerHTML = `<div class="menu-item-icon">${svgHtml}</div><div class="menu-item-title">${label}</div>`;
+    item.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      document.body.click();
+      onClick();
+    });
+    return item;
+  }
+
   enhanceMenu(menuEl) {
     if (!menuEl || !menuEl.isConnected || this.enhanced.has(menuEl)) return;
     if (menuEl.classList.contains('highlighterContainer')) return;
@@ -3642,11 +3718,29 @@ class FluidMenuEnhancer {
     const allItems = Array.from(scrollEl.querySelectorAll('.menu-item:not(.is-label):not(.is-disabled)'));
     if (!allItems.length) return;
 
-    // 1. Promote up to 5 high-frequency actions into a compact top Quick-Action Capsule Bar
+    // 1. Localize common English plugin menu items to clean Simplified Chinese
+    this.localizeMenuItems(allItems);
+
+    const titlesSet = new Set(
+      allItems.map((el) => el.querySelector('.menu-item-title')?.textContent?.trim() || '')
+    );
+    const isBlankExplorerMenu =
+      titlesSet.has('新建笔记') &&
+      titlesSet.has('新建文件夹') &&
+      !titlesSet.has('重命名') &&
+      !titlesSet.has('删除');
+
+    // 2. Promote high-frequency actions into a compact top Quick-Action Capsule Bar
+    // For blank explorer menu, prioritize the 4 creation actions cleanly
+    const activeRules = isBlankExplorerMenu
+      ? MENU_QUICK_RULES.filter((r) => ['newNote', 'newFolder', 'newCanvas', 'newTemplate', 'newBase'].includes(r.key))
+      : MENU_QUICK_RULES.filter((r) => !['newNote', 'newFolder', 'newCanvas', 'newTemplate', 'newBase'].includes(r.key));
+
+    const maxQuick = isBlankExplorerMenu ? 4 : 5;
     const picked = [];
     const usedKeys = new Set();
-    for (const rule of MENU_QUICK_RULES) {
-      if (picked.length >= 5) break;
+    for (const rule of activeRules) {
+      if (picked.length >= maxQuick) break;
       const hit = allItems.find((el) => {
         if (usedKeys.has(rule.key)) return false;
         const title = el.querySelector('.menu-item-title')?.textContent?.trim() || '';
@@ -3684,17 +3778,87 @@ class FluidMenuEnhancer {
       }
 
       menuEl.insertBefore(quickBar, scrollEl);
-      this.cleanupOrphanSeparators(scrollEl);
     }
 
-    // 2. Sliding Magnetic Hover Highlight Pill
+    // 3. Add practical file-explorer actions when right-clicking blank space in File Explorer
+    if (isBlankExplorerMenu && this.app) {
+      const extraGroup = document.createElement('div');
+      extraGroup.className = 'menu-group';
+
+      extraGroup.appendChild(
+        this.makeCustomMenuItem('定位当前文件', MENU_EXTRA_ICONS.locate, () => {
+          this.app.commands?.executeCommandById?.('file-explorer:reveal-active-file');
+        })
+      );
+      extraGroup.appendChild(
+        this.makeCustomMenuItem('全部折叠 / 展开文件夹', MENU_EXTRA_ICONS.collapseAll, () => {
+          const leaf = this.app.workspace.getLeavesOfType('file-explorer')[0];
+          const btn = leaf?.view?.containerEl?.querySelector(
+            '.nav-action-button[aria-label*="折叠"], .nav-action-button[aria-label*="展开"], .nav-action-button[aria-label*="Collapse"], .nav-action-button[aria-label*="Expand"]'
+          );
+          if (btn) btn.click();
+        })
+      );
+      extraGroup.appendChild(
+        this.makeCustomMenuItem('打开知识库目录', MENU_EXTRA_ICONS.folderOpen, () => {
+          this.app.showInFolder?.('');
+        })
+      );
+
+      const sep = document.createElement('div');
+      sep.className = 'menu-separator';
+      scrollEl.prepend(sep);
+      scrollEl.prepend(extraGroup);
+    }
+
+    // 4. Fold low-frequency third-party plugin items (Git / Linter / Iconize) into an expandable drawer
+    const lowFreqItems = allItems.filter((el) => {
+      if (el.classList.contains('pc-promoted-hidden')) return false;
+      const title = el.querySelector('.menu-item-title')?.textContent?.trim() || '';
+      return MENU_LOW_FREQ_PLUGIN_RE.test(title);
+    });
+
+    if (lowFreqItems.length >= 2) {
+      const sep = document.createElement('div');
+      sep.className = 'menu-separator';
+
+      const toggleRow = document.createElement('div');
+      toggleRow.className = 'pc-menu-more-toggle';
+      toggleRow.innerHTML = `<span class="pc-menu-more-left">${MENU_EXTRA_ICONS.plugins}<span>更多插件操作</span><span class="pc-menu-more-badge">${lowFreqItems.length}</span></span><span class="pc-menu-more-chevron">${MENU_EXTRA_ICONS.chevron}</span>`;
+
+      const moreBox = document.createElement('div');
+      moreBox.className = 'pc-menu-more-box';
+      for (const itemEl of lowFreqItems) {
+        moreBox.appendChild(itemEl);
+      }
+
+      toggleRow.addEventListener('pointerdown', (e) => e.stopPropagation());
+      toggleRow.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const expanded = toggleRow.classList.toggle('is-expanded');
+        moreBox.classList.toggle('is-expanded', expanded);
+        requestAnimationFrame(() => this.clampMenuToViewport(menuEl));
+      });
+
+      scrollEl.append(sep, toggleRow, moreBox);
+    }
+
+    this.cleanupOrphanSeparators(scrollEl);
+
+    // 5. Sliding Magnetic Hover Highlight Pill
     const pill = document.createElement('div');
     pill.className = 'pc-menu-hover-pill';
     scrollEl.prepend(pill);
     menuEl.classList.add('has-pc-hover-pill');
 
     const movePillTo = (itemEl) => {
-      if (!itemEl || itemEl.classList.contains('is-disabled') || itemEl.classList.contains('is-label') || itemEl.classList.contains('pc-promoted-hidden')) {
+      if (
+        !itemEl ||
+        itemEl.classList.contains('is-disabled') ||
+        itemEl.classList.contains('is-label') ||
+        itemEl.classList.contains('pc-promoted-hidden')
+      ) {
         pill.classList.remove('is-visible');
         return;
       }
@@ -3712,6 +3876,8 @@ class FluidMenuEnhancer {
       const item = e.target instanceof Element ? e.target.closest('.menu-item') : null;
       if (item && scrollEl.contains(item)) {
         movePillTo(item);
+      } else {
+        pill.classList.remove('is-visible');
       }
     });
 
@@ -3721,14 +3887,16 @@ class FluidMenuEnhancer {
       else pill.classList.remove('is-visible');
     });
 
-    // Keep menu inside viewport if quick bar changed height slightly
-    requestAnimationFrame(() => {
-      const mr = menuEl.getBoundingClientRect();
-      if (mr.bottom > window.innerHeight - 10) {
-        const nextTop = Math.max(10, window.innerHeight - mr.height - 10);
-        menuEl.style.top = `${Math.round(nextTop)}px`;
-      }
-    });
+    requestAnimationFrame(() => this.clampMenuToViewport(menuEl));
+  }
+
+  clampMenuToViewport(menuEl) {
+    if (!menuEl?.isConnected) return;
+    const mr = menuEl.getBoundingClientRect();
+    if (mr.bottom > window.innerHeight - 10) {
+      const nextTop = Math.max(10, window.innerHeight - mr.height - 10);
+      menuEl.style.top = `${Math.round(nextTop)}px`;
+    }
   }
 
   cleanupOrphanSeparators(scrollEl) {
@@ -3924,7 +4092,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       this.syncConversationViews(false);
       this.observeOutlinePanel();
       this.syncAnnotator();
-      if (!this.menuEnhancer) this.menuEnhancer = new FluidMenuEnhancer();
+      if (!this.menuEnhancer) this.menuEnhancer = new FluidMenuEnhancer(this.app);
       if (this.settings.autoExternalizeCards) {
         setTimeout(() => {
           if (!this._unloaded) this.externalizeBloatedVaultNotes();
