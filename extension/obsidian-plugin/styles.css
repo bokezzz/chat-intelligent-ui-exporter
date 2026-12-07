@@ -1194,6 +1194,115 @@ body:not(.mod-windows) .apple-tabs-right-tools {
   100% { transform: scale(1); }
 }
 
+@keyframes pc-search-spring-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -12px, 0) scale(0.95);
+    filter: blur(3px);
+  }
+}
+
+.mod-root .document-search-container.is-closing {
+  pointer-events: none !important;
+  animation: pc-search-spring-out 150ms cubic-bezier(0.32, 0.72, 0, 1) forwards !important;
+}
+
+/* ==========================================================================
+   Redesigned In-Page Search Match Highlights (Reading View & Live Preview)
+   Warm optical amber pills + tactile spring-pop active focus ring
+   ========================================================================== */
+@keyframes pc-match-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pc-match-active-pop {
+  0% {
+    transform: scale(0.96);
+  }
+  45% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.mod-root .markdown-preview-view .search-highlight > div {
+  background-color: rgba(255, 206, 62, 0.34) !important;
+  box-shadow: 0 0 0 1px rgba(217, 140, 12, 0.24) !important;
+  border-radius: 5px !important;
+  opacity: 1 !important;
+  mix-blend-mode: multiply !important;
+  transform-origin: center center;
+  animation: pc-match-pop 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: background-color 160ms ease, box-shadow 180ms ease !important;
+}
+
+.mod-root .markdown-preview-view .search-highlight > div.is-active {
+  background-color: rgba(255, 168, 28, 0.48) !important;
+  box-shadow:
+    0 0 0 2px rgba(235, 122, 16, 0.78),
+    0 4px 12px -2px rgba(235, 122, 16, 0.30) !important;
+  border-radius: 5px !important;
+  opacity: 1 !important;
+  z-index: 2;
+  animation: pc-match-active-pop 280ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+body.theme-dark .mod-root .markdown-preview-view .search-highlight > div {
+  background-color: rgba(255, 204, 64, 0.24) !important;
+  box-shadow: 0 0 0 1px rgba(255, 204, 64, 0.32) !important;
+  mix-blend-mode: screen !important;
+}
+
+body.theme-dark .mod-root .markdown-preview-view .search-highlight > div.is-active {
+  background-color: rgba(255, 174, 46, 0.42) !important;
+  box-shadow:
+    0 0 0 2px rgba(255, 168, 38, 0.85),
+    0 4px 14px -2px rgba(255, 152, 20, 0.38) !important;
+}
+
+/* Editor / Live Preview search matches (CodeMirror 6) */
+.mod-root .cm-editor .cm-searchMatch,
+.mod-root .obsidian-search-match-highlight {
+  background-color: rgba(255, 206, 62, 0.34) !important;
+  box-shadow: 0 0 0 1px rgba(217, 140, 12, 0.24) !important;
+  border-radius: 4px !important;
+}
+
+.mod-root .cm-editor .cm-searchMatch.cm-searchMatch-selected {
+  background-color: rgba(255, 168, 28, 0.48) !important;
+  box-shadow:
+    0 0 0 2px rgba(235, 122, 16, 0.78),
+    0 3px 10px -2px rgba(235, 122, 16, 0.28) !important;
+  border-radius: 4px !important;
+}
+
+body.theme-dark .mod-root .cm-editor .cm-searchMatch,
+body.theme-dark .mod-root .obsidian-search-match-highlight {
+  background-color: rgba(255, 204, 64, 0.24) !important;
+  box-shadow: 0 0 0 1px rgba(255, 204, 64, 0.32) !important;
+}
+
+body.theme-dark .mod-root .cm-editor .cm-searchMatch.cm-searchMatch-selected {
+  background-color: rgba(255, 174, 46, 0.42) !important;
+  box-shadow:
+    0 0 0 2px rgba(255, 168, 38, 0.85),
+    0 3px 12px -2px rgba(255, 152, 20, 0.35) !important;
+}
+
 .mod-root .document-search-container {
   position: absolute !important;
   top: 12px !important;

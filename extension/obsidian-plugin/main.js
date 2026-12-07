@@ -4021,7 +4021,9 @@ class FluidMenuEnhancer {
 class FloatingSearchEnhancer {
   constructor() {
     this.boundBoxes = new WeakSet();
+    this.openedAt = new WeakMap();
     this.countObservers = new Set();
+    this._downPos = null;
 
     this.onPointerMove = (e) => {
       const box = e.target?.closest?.('.mod-root .document-search-container');
@@ -4032,6 +4034,51 @@ class FloatingSearchEnhancer {
       box.style.setProperty('--pc-my', `${(e.clientY - r.top).toFixed(1)}px`);
     };
 
+    this.onPointerDown = (e) => {
+      if (e.button !== 0) {
+        this._downPos = null;
+        return;
+      }
+      this._downPos = { x: e.clientX, y: e.clientY };
+    };
+
+    this.onDocClick = (e) => {
+      if (e.button !== 0) return;
+      const target = e.target;
+      if (!target || target.nodeType !== 1) return;
+
+      // Ignore clicks inside the search bar itself, menus, chrome toolbars, or annotator UI
+      if (
+        target.closest(
+          '.document-search-container, .menu, .apple-top-tools, .apple-fluid-dock, .pc-annot-bar, .pc-annot-note-pop, .pc-annot-drawer'
+        )
+      ) {
+        return;
+      }
+
+      // Only dismiss when clicking inside the main note area
+      const leafContent = target.closest('.mod-root .workspace-leaf-content');
+      if (!leafContent) return;
+
+      // Ignore drag-selections
+      if (this._downPos) {
+        const dx = e.clientX - this._downPos.x;
+        const dy = e.clientY - this._downPos.y;
+        if (dx * dx + dy * dy > 36) return;
+      }
+      const sel = window.getSelection?.();
+      if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
+
+      const openBoxes = leafContent.querySelectorAll('.document-search-container');
+      for (const box of openBoxes) {
+        if (box.classList.contains('is-closing')) continue;
+        if (getComputedStyle(box).display === 'none') continue;
+        const opened = this.openedAt.get(box) || 0;
+        if (Date.now() - opened < 180) continue;
+        this.dismissBox(box);
+      }
+    };
+
     this.onInput = (e) => {
       const box = e.target?.closest?.('.mod-root .document-search-container');
       if (!box) return;
@@ -4040,6 +4087,8 @@ class FloatingSearchEnhancer {
     };
 
     document.addEventListener('pointermove', this.onPointerMove, { passive: true });
+    document.addEventListener('pointerdown', this.onPointerDown, true);
+    document.addEventListener('click', this.onDocClick, true);
     document.addEventListener('input', this.onInput, true);
 
     this.rootObserver = new MutationObserver((mutations) => {
@@ -4062,8 +4111,24 @@ class FloatingSearchEnhancer {
     });
   }
 
+  dismissBox(box) {
+    if (!box || box.classList.contains('is-closing')) return;
+    const closeBtn = box.querySelector('.document-search-close-button');
+    if (!closeBtn) return;
+    box.classList.add('is-closing');
+    setTimeout(() => {
+      box.classList.remove('is-closing');
+      if (box.isConnected && getComputedStyle(box).display !== 'none') {
+        closeBtn.click();
+      }
+    }, 145);
+  }
+
   bindBox(box) {
-    if (!box || this.boundBoxes.has(box)) return;
+    if (!box) return;
+    this.openedAt.set(box, Date.now());
+    box.classList.remove('is-closing');
+    if (this.boundBoxes.has(box)) return;
     this.boundBoxes.add(box);
     const countEl = box.querySelector('.document-search-count');
     if (countEl) {
@@ -4108,6 +4173,8 @@ class FloatingSearchEnhancer {
 
   destroy() {
     document.removeEventListener('pointermove', this.onPointerMove);
+    document.removeEventListener('pointerdown', this.onPointerDown, true);
+    document.removeEventListener('click', this.onDocClick, true);
     document.removeEventListener('input', this.onInput, true);
     this.rootObserver?.disconnect();
     for (const obs of this.countObservers) obs.disconnect();
