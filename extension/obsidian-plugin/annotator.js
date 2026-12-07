@@ -1083,6 +1083,37 @@ class ReadingAnnotatorController {
     sumHeadActs.append(this.summaryExportBtn, this.docAiClearBtn, sumClose);
     sumHead.append(segWrap, sumHeadActs);
 
+    // Allow dragging the drawer gently by its header bar
+    sumHead.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('button, select, input')) return;
+      e.preventDefault();
+      const rect = this.summaryEl.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origLeft = rect.left;
+      const origTop = rect.top;
+      this.summaryEl.style.right = 'auto';
+      this.summaryEl.style.left = `${Math.round(origLeft)}px`;
+      this.summaryEl.style.top = `${Math.round(origTop)}px`;
+      sumHead.classList.add('is-dragging');
+
+      const onMove = (ev) => {
+        const w = this.summaryEl.offsetWidth || rect.width;
+        const h = this.summaryEl.offsetHeight || rect.height;
+        const nextL = Math.max(10, Math.min(window.innerWidth - w - 10, origLeft + (ev.clientX - startX)));
+        const nextT = Math.max(46, Math.min(window.innerHeight - Math.min(h, 120) - 10, origTop + (ev.clientY - startY)));
+        this.summaryEl.style.left = `${Math.round(nextL)}px`;
+        this.summaryEl.style.top = `${Math.round(nextT)}px`;
+      };
+      const onUp = () => {
+        sumHead.classList.remove('is-dragging');
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+
     // Tab 1: Annotations & Q&A List Pane
     this.summaryListPaneEl = document.createElement('div');
     this.summaryListPaneEl.className = 'pc-summary-pane is-active';
@@ -2553,25 +2584,63 @@ class ReadingAnnotatorController {
     else this.openSummaryDrawer();
   }
 
-  async openSummaryDrawer(tab = null) {
+  positionSummaryDrawer(anchorPoint = null) {
+    if (!this.summaryEl) return;
+    if (!anchorPoint || typeof anchorPoint.x !== 'number' || typeof anchorPoint.y !== 'number') {
+      // Reset to default top-right dock position
+      this.summaryEl.style.left = '';
+      this.summaryEl.style.top = '';
+      this.summaryEl.style.right = '';
+      return;
+    }
+    const isAi = this.summaryTab === 'ai';
+    const estW = isAi ? Math.min(468, window.innerWidth - 36) : 348;
+    const estH = isAi ? Math.min(640, window.innerHeight - 128) : Math.min(520, window.innerHeight - 96);
+
+    // Prefer placing right next to the clicked point without covering the click spot
+    let left = anchorPoint.x + 14;
+    if (left + estW > window.innerWidth - 16) {
+      left = anchorPoint.x - estW - 14;
+    }
+    if (left < 16) {
+      left = Math.max(16, Math.min(window.innerWidth - estW - 16, anchorPoint.x - estW / 2));
+    }
+
+    let top = anchorPoint.y - 36;
+    if (top + estH > window.innerHeight - 16) {
+      top = window.innerHeight - estH - 16;
+    }
+    top = Math.max(50, top);
+
+    this.summaryEl.style.right = 'auto';
+    this.summaryEl.style.left = `${Math.round(left)}px`;
+    this.summaryEl.style.top = `${Math.round(top)}px`;
+  }
+
+  async openSummaryDrawer(tab = null, anchorPoint = null) {
     this.hideToolbar();
     this.hideNotePopover();
     this.hideQaPopover();
     this.summaryOpen = true;
-    this.summaryEl.classList.add('is-open');
     if (tab === 'ai' || tab === 'list') {
       this.summaryTab = tab;
     }
     this.syncSummaryTabUI();
-    await this.renderSummaryList();
+    this.positionSummaryDrawer(anchorPoint);
+    this.summaryEl.classList.add('is-open');
+
     if (this.summaryTab === 'ai') {
       this.renderDocAiMessages();
       setTimeout(() => this.docAiInputEl?.focus(), 40);
+      // Update badge count silently without blocking or flickering AI pane
+      this.updateTopBadge();
+    } else {
+      await this.renderSummaryList();
     }
   }
 
-  openAiCompanion() {
-    return this.openSummaryDrawer('ai');
+  openAiCompanion(anchorPoint = null) {
+    return this.openSummaryDrawer('ai', anchorPoint);
   }
 
   switchSummaryTab(tab) {

@@ -2848,6 +2848,12 @@ body.theme-dark .markdown-rendered mark:hover {
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px 8px 14px;
+  cursor: grab;
+  user-select: none;
+}
+
+.pc-summary-header.is-dragging {
+  cursor: grabbing;
 }
 
 .pc-summary-title-wrap {

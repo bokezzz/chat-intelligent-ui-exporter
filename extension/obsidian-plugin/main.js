@@ -6247,7 +6247,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
           item
             .setTitle('AI 伴读问答')
             .setIcon('sparkles')
-            .onClick(() => annot.openAiCompanion())
+            .onClick(() => annot.openAiCompanion({ x: e.clientX, y: e.clientY }))
         );
       }
       menu.addItem((item) =>
@@ -6335,7 +6335,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     const clean = String(modelId || '').trim();
     if (!clean) return;
     this.settings.aiModel = clean;
-    await this.saveSettings();
+    await this.saveData(this.settings);
     this.annotator?.syncAiModelSelectors?.();
     if (typeof this._onModelChanged === 'function') this._onModelChanged(clean);
   }
@@ -6642,7 +6642,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
 
     this._liveAiModels = models;
     this.settings.aiCachedModels = models.slice(0, 120);
-    await this.saveSettings();
+    await this.saveData(this.settings);
     this.annotator?.syncAiModelSelectors?.();
     return models;
   }
