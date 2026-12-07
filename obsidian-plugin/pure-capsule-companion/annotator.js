@@ -973,25 +973,9 @@ class ReadingAnnotatorController {
     this.summaryListEl.className = 'pc-summary-list';
     this.summaryListPaneEl.append(this.summaryFilterEl, this.summaryListEl);
 
-    // Tab 2: Whole-Note AI Companion Pane
+    // Tab 2: Whole-Note AI Companion Pane (Ultra-clean unified composer)
     this.summaryAiPaneEl = document.createElement('div');
     this.summaryAiPaneEl.className = 'pc-summary-pane pc-ai-pane';
-
-    const aiModelBar = document.createElement('div');
-    aiModelBar.className = 'pc-ai-model-bar';
-    const aiModelLbl = document.createElement('span');
-    aiModelLbl.className = 'pc-ai-model-bar-label';
-    aiModelLbl.textContent = '模型';
-    this.docAiModelTriggerBtn = document.createElement('button');
-    this.docAiModelTriggerBtn.type = 'button';
-    this.docAiModelTriggerBtn.className = 'pc-model-trigger is-wide';
-    this.docAiModelTriggerBtn.innerHTML = `<span class="pc-model-trigger-prov"></span><span class="pc-model-trigger-text"></span><span class="pc-model-trigger-caret"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>`;
-    this.docAiModelTriggerBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.plugin?.openModelPicker?.(this.docAiModelTriggerBtn);
-    });
-    aiModelBar.append(aiModelLbl, this.docAiModelTriggerBtn);
 
     this.docAiMessagesEl = document.createElement('div');
     this.docAiMessagesEl.className = 'pc-ai-messages';
@@ -1000,13 +984,26 @@ class ReadingAnnotatorController {
     docAiComposer.className = 'pc-ai-composer';
     this.docAiInputEl = document.createElement('textarea');
     this.docAiInputEl.className = 'pc-ai-input';
-    this.docAiInputEl.rows = 2;
-    this.docAiInputEl.placeholder = '针对整篇笔记提问…（Enter 发送，Shift+Enter 换行）';
+    this.docAiInputEl.rows = 1;
+    this.docAiInputEl.placeholder = '问点什么…';
     this.docAiInputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         this.sendDocAiMessage();
       }
+    });
+
+    const composerBar = document.createElement('div');
+    composerBar.className = 'pc-ai-composer-bar';
+
+    this.docAiModelTriggerBtn = document.createElement('button');
+    this.docAiModelTriggerBtn.type = 'button';
+    this.docAiModelTriggerBtn.className = 'pc-model-trigger is-composer-trigger';
+    this.docAiModelTriggerBtn.innerHTML = `<span class="pc-model-trigger-prov"></span><span class="pc-model-trigger-text"></span><span class="pc-model-trigger-caret"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>`;
+    this.docAiModelTriggerBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.plugin?.openModelPicker?.(this.docAiModelTriggerBtn);
     });
 
     this.docAiSendBtn = document.createElement('button');
@@ -1016,8 +1013,9 @@ class ReadingAnnotatorController {
     this.docAiSendBtn.innerHTML = ICON_SEND;
     this.docAiSendBtn.addEventListener('click', () => this.handleDocAiSendClick());
 
-    docAiComposer.append(this.docAiInputEl, this.docAiSendBtn);
-    this.summaryAiPaneEl.append(aiModelBar, this.docAiMessagesEl, docAiComposer);
+    composerBar.append(this.docAiModelTriggerBtn, this.docAiSendBtn);
+    docAiComposer.append(this.docAiInputEl, composerBar);
+    this.summaryAiPaneEl.append(this.docAiMessagesEl, docAiComposer);
 
     this.summaryEl.append(sumHead, this.summaryListPaneEl, this.summaryAiPaneEl);
     document.body.appendChild(this.summaryEl);
@@ -2405,32 +2403,29 @@ class ReadingAnnotatorController {
       return;
     }
 
+    if (this.docAiClearBtn) {
+      this.docAiClearBtn.style.display = this.summaryTab === 'ai' && history.length > 0 ? '' : 'none';
+    }
+
     if (!history.length) {
       const welcome = document.createElement('div');
       welcome.className = 'pc-ai-welcome';
-      const title = document.createElement('div');
-      title.className = 'pc-ai-welcome-title';
-      title.textContent = `针对《${file.basename}》随时提问`;
-      const sub = document.createElement('div');
-      sub.className = 'pc-ai-welcome-sub';
-      sub.textContent = '会自动携带当前笔记正文与你标记的重点/疑问作为上下文';
-
       const chips = document.createElement('div');
       chips.className = 'pc-ai-quick-chips';
       const presets = [
-        '总结这篇笔记的核心脉络与关键结论',
-        '梳理这篇笔记最容易混淆或考到的易错点',
-        '结合本篇内容（尤其是我的标注和疑问）出 3 道自测题并附解析'
+        { label: '总结核心脉络', prompt: '请用简洁分点总结这篇笔记的核心脉络与关键结论。' },
+        { label: '梳理易错点', prompt: '请梳理这篇笔记中最容易混淆的概念、条件或考题易错点。' },
+        { label: '出 3 道自测题', prompt: '请结合本篇笔记内容（重点覆盖我的标注和疑问）出 3 道自测题，并附上简明解析。' }
       ];
       for (const p of presets) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'pc-ai-quick-chip';
-        b.textContent = p;
-        b.addEventListener('click', () => this.sendDocAiMessage(p));
+        b.textContent = p.label;
+        b.addEventListener('click', () => this.sendDocAiMessage(p.prompt));
         chips.appendChild(b);
       }
-      welcome.append(title, sub, chips);
+      welcome.appendChild(chips);
       this.docAiMessagesEl.appendChild(welcome);
       return;
     }
