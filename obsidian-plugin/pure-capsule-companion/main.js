@@ -5092,7 +5092,8 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         this.annotator = new mod.ReadingAnnotatorController(this.app, this, {
           renderMath,
           finishRenderMath,
-          loadMathJax
+          loadMathJax,
+          MarkdownRenderer
         });
       }
     } catch (err) {

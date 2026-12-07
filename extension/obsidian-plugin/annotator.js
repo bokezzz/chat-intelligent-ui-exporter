@@ -404,6 +404,15 @@ function parseAllAnnotations(content) {
   return results;
 }
 
+function normalizeAiMarkdown(raw) {
+  let s = String(raw || '');
+  // Convert LaTeX \[ ... \] display math to $$ ... $$
+  s = s.replace(/\\\[([\s\S]*?)\\\]/g, (_m, inner) => `\n$$\n${inner.trim()}\n$$\n`);
+  // Convert LaTeX \( ... \) inline math to $ ... $
+  s = s.replace(/\\\(([\s\S]*?)\\\)/g, (_m, inner) => `$${inner.trim()}$`);
+  return s;
+}
+
 const NOTE_RICH_TOKEN_RE =
   /(?<!\\)\$\$(.+?)(?<!\\)\$\$|(?<!\\)\$([^\n$]+?)(?<!\\)\$|`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
 
@@ -2095,7 +2104,13 @@ class ReadingAnnotatorController {
     const shouldAutoWrite = autoFillAnswer && !this.qaAnswerInputEl.value.trim();
 
     try {
-      let renderScheduled = false;
+      let lastRenderAt = 0;
+      let pendingTimer = null;
+      const flushStreamRender = () => {
+        pendingTimer = null;
+        lastRenderAt = Date.now();
+        this.renderQaThread();
+      };
       const full = await this.plugin.streamAiChat(apiMessages, {
         signal: ctrl.signal,
         onChunk: (_delta, acc) => {
@@ -2104,15 +2119,16 @@ class ReadingAnnotatorController {
             this.qaAnswerInputEl.value = acc;
             this.qaAnswerInputEl.scrollTop = this.qaAnswerInputEl.scrollHeight;
           }
-          if (!renderScheduled) {
-            renderScheduled = true;
-            requestAnimationFrame(() => {
-              renderScheduled = false;
-              this.renderQaThread();
-            });
+          const elapsed = Date.now() - lastRenderAt;
+          if (elapsed >= 180) {
+            clearTimeout(pendingTimer);
+            flushStreamRender();
+          } else if (!pendingTimer) {
+            pendingTimer = setTimeout(flushStreamRender, 180 - elapsed);
           }
         }
       });
+      clearTimeout(pendingTimer);
       assistantMsg.content = full || assistantMsg.content || '（未返回内容）';
       if (shouldAutoWrite && full) {
         this.qaAnswerInputEl.value = full.trim();
@@ -2137,6 +2153,29 @@ class ReadingAnnotatorController {
     }
   }
 
+  renderAiMarkdownInto(containerEl, rawMarkdown) {
+    containerEl.replaceChildren();
+    const md = normalizeAiMarkdown(rawMarkdown);
+    const mdRenderer = this.mathApi?.MarkdownRenderer;
+    const sourcePath = this.getActiveMainMarkdownView()?.file?.path || '';
+    if (mdRenderer && typeof mdRenderer.render === 'function' && this.plugin) {
+      containerEl.classList.add('pc-ai-md', 'markdown-rendered');
+      Promise.resolve(mdRenderer.render(this.app, md, containerEl, sourcePath, this.plugin))
+        .then(() => {
+          if (typeof this.mathApi?.finishRenderMath === 'function') {
+            try {
+              this.mathApi.finishRenderMath();
+            } catch (_) {}
+          }
+        })
+        .catch(() => {
+          renderNoteRichText(containerEl, md, this.mathApi);
+        });
+    } else {
+      renderNoteRichText(containerEl, md, this.mathApi);
+    }
+  }
+
   renderQaThread() {
     if (!this.qaThreadEl) return;
     this.qaThreadEl.replaceChildren();
@@ -2154,7 +2193,7 @@ class ReadingAnnotatorController {
         body.textContent = '思考中…';
         body.classList.add('is-thinking');
       } else {
-        renderNoteRichText(body, msg.content, this.mathApi);
+        this.renderAiMarkdownInto(body, msg.content);
       }
       item.appendChild(body);
 
@@ -2316,6 +2355,7 @@ class ReadingAnnotatorController {
 
   syncSummaryTabUI() {
     const isAi = this.summaryTab === 'ai';
+    this.summaryEl?.classList.toggle('is-ai-wide', isAi);
     this.tabListBtn?.classList.toggle('is-active', !isAi);
     this.tabAiBtn?.classList.toggle('is-active', isAi);
     this.summaryListPaneEl?.classList.toggle('is-active', !isAi);
@@ -2408,25 +2448,6 @@ class ReadingAnnotatorController {
     }
 
     if (!history.length) {
-      const welcome = document.createElement('div');
-      welcome.className = 'pc-ai-welcome';
-      const chips = document.createElement('div');
-      chips.className = 'pc-ai-quick-chips';
-      const presets = [
-        { label: '总结核心脉络', prompt: '请用简洁分点总结这篇笔记的核心脉络与关键结论。' },
-        { label: '梳理易错点', prompt: '请梳理这篇笔记中最容易混淆的概念、条件或考题易错点。' },
-        { label: '出 3 道自测题', prompt: '请结合本篇笔记内容（重点覆盖我的标注和疑问）出 3 道自测题，并附上简明解析。' }
-      ];
-      for (const p of presets) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'pc-ai-quick-chip';
-        b.textContent = p.label;
-        b.addEventListener('click', () => this.sendDocAiMessage(p.prompt));
-        chips.appendChild(b);
-      }
-      welcome.appendChild(chips);
-      this.docAiMessagesEl.appendChild(welcome);
       return;
     }
 
@@ -2443,7 +2464,7 @@ class ReadingAnnotatorController {
         body.textContent = '思考中…';
         body.classList.add('is-thinking');
       } else {
-        renderNoteRichText(body, msg.content, this.mathApi);
+        this.renderAiMarkdownInto(body, msg.content);
       }
       item.appendChild(body);
 
@@ -2511,20 +2532,27 @@ class ReadingAnnotatorController {
     this.updateDocAiSendBtnState(true);
 
     try {
-      let renderScheduled = false;
+      let lastRenderAt = 0;
+      let pendingTimer = null;
+      const flushStreamRender = () => {
+        pendingTimer = null;
+        lastRenderAt = Date.now();
+        this.renderDocAiMessages();
+      };
       const full = await this.plugin.streamAiChat(apiMessages, {
         signal: ctrl.signal,
         onChunk: (_delta, acc) => {
           assistantMsg.content = acc;
-          if (!renderScheduled) {
-            renderScheduled = true;
-            requestAnimationFrame(() => {
-              renderScheduled = false;
-              this.renderDocAiMessages();
-            });
+          const elapsed = Date.now() - lastRenderAt;
+          if (elapsed >= 180) {
+            clearTimeout(pendingTimer);
+            flushStreamRender();
+          } else if (!pendingTimer) {
+            pendingTimer = setTimeout(flushStreamRender, 180 - elapsed);
           }
         }
       });
+      clearTimeout(pendingTimer);
       assistantMsg.content = full || assistantMsg.content || '（未返回内容）';
     } catch (err) {
       if (err?.name === 'AbortError') {
