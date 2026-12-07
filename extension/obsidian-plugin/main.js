@@ -4,6 +4,7 @@ const {
   Plugin,
   PluginSettingTab,
   Setting,
+  Menu,
   MarkdownView,
   MarkdownRenderer,
   loadMathJax,
@@ -3604,8 +3605,14 @@ const MENU_QUICK_RULES = [
   { key: 'duplicate', label: '副本', re: /^(?:创建副本|Make a copy)/i },
   { key: 'reveal', label: '定位', re: /^(?:在系统资源管理器中显示|在访达中显示|Show in system explorer|Reveal in Finder|Show in folder)/i },
   { key: 'delete', label: '删除', re: /^(?:删除|Delete)$/i, isWarning: true },
+  { key: 'editMode', label: '编辑', re: /^切换到编辑模式$/ },
+  { key: 'highlight', label: '高亮', re: /^荧光高亮$/ },
+  { key: 'addNote', label: '批注', re: /^(?:写批注|编辑批注)$/ },
+  { key: 'findInPage', label: '查找', re: /^页内查找$/ },
+  { key: 'annotSummary', label: '标注', re: /^本篇标注汇总$/ },
+  { key: 'toggleOutline', label: '大纲', re: /^(?:展开大纲|收起大纲)$/ },
   { key: 'cut', label: '剪切', re: /^(?:剪切|Cut)$/i },
-  { key: 'copy', label: '复制', re: /^(?:复制|Copy)$/i },
+  { key: 'copy', label: '复制', re: /^(?:复制|复制选中内容|Copy)$/i },
   { key: 'paste', label: '粘贴', re: /^(?:粘贴|Paste)$/i },
   { key: 'pastePlain', label: '纯文本', re: /^(?:粘贴为纯文本|Paste as plain text)/i }
 ];
@@ -3896,6 +3903,11 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       this.openLightbox(target.src, target.alt || '');
     };
     document.addEventListener('click', this.onDocClick, true);
+
+    this.onReadingContextMenu = (e) => {
+      this.handleReadingContextMenu(e);
+    };
+    document.addEventListener('contextmenu', this.onReadingContextMenu, true);
 
     this.addCommand({
       id: 'toggle-annotations-panel',
@@ -5657,6 +5669,208 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     }
   }
 
+  handleReadingContextMenu(e) {
+    if (e.defaultPrevented || !(e.target instanceof Element)) return;
+    if (e.target.closest('.pc-annot-ui, .menu, .modal, .prompt')) return;
+    // Preserve Obsidian's native context menus for links, tags, embeds, images, properties & search inputs
+    if (
+      e.target.closest(
+        'a.internal-link, a.external-link, a.tag, .internal-embed, img, .metadata-container, .document-search-container, input, textarea'
+      )
+    ) {
+      return;
+    }
+
+    const previewEl = e.target.closest('.markdown-preview-view');
+    if (!previewEl) return;
+
+    const leaf = this.app.workspace
+      .getLeavesOfType('markdown')
+      .find((l) => l.view?.getMode?.() === 'preview' && l.view?.containerEl?.contains(previewEl));
+    if (!leaf?.view?.file) return;
+
+    const view = leaf.view;
+    const file = view.file;
+    const annot = this.annotator;
+    const sel = window.getSelection();
+    const selText = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+    const clickedMark = e.target.closest('mark, u.pc-u');
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const menu = new Menu();
+
+    if (selText || clickedMark) {
+      // Ensure annotator context is synced when right-clicking a selection or existing mark
+      if (annot) {
+        if (selText) {
+          annot.inspectSelection();
+          annot.hideToolbar();
+        } else if (clickedMark) {
+          const sec = annot.findSectionForNode(view, clickedMark);
+          if (sec) {
+            annot.activeSelectionCtx = {
+              view,
+              file,
+              section: sec,
+              selectedText: (clickedMark.textContent || '').trim(),
+              prefix: '',
+              suffix: '',
+              rect: clickedMark.getBoundingClientRect(),
+              existingMarkEl: clickedMark,
+              copyOnly: false
+            };
+          }
+        }
+      }
+
+      const copyText = selText || (clickedMark?.textContent || '').trim();
+      menu.addItem((item) =>
+        item
+          .setTitle('复制选中内容')
+          .setIcon('copy')
+          .onClick(() => {
+            if (copyText) navigator.clipboard?.writeText?.(copyText).catch(() => {});
+          })
+      );
+
+      if (annot && annot.activeSelectionCtx && !annot.activeSelectionCtx.copyOnly) {
+        menu.addItem((item) =>
+          item
+            .setTitle('荧光高亮')
+            .setIcon('highlighter')
+            .onClick(() => annot.applyHighlight('yellow'))
+        );
+        menu.addItem((item) =>
+          item
+            .setTitle(clickedMark?.getAttribute('data-note') ? '编辑批注' : '写批注')
+            .setIcon('message-square-plus')
+            .onClick(() => annot.openNoteEditor())
+        );
+      }
+
+      menu.addItem((item) =>
+        item
+          .setTitle('页内查找')
+          .setIcon('search')
+          .onClick(() => {
+            this.app.commands?.executeCommandById?.('editor:open-search');
+            setTimeout(() => {
+              const inp = view.containerEl.querySelector('.document-search-container input[type="text"]');
+              if (inp && copyText) {
+                inp.value = copyText.slice(0, 40);
+                inp.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+            }, 60);
+          })
+      );
+
+      if (clickedMark && annot) {
+        menu.addSeparator();
+        menu.addItem((item) =>
+          item
+            .setTitle('清除此条高亮与批注')
+            .setIcon('eraser')
+            .onClick(() => annot.clearAnnotation())
+        );
+      }
+
+      menu.addSeparator();
+    } else {
+      // Blank / paragraph reading-mode context menu
+      menu.addItem((item) =>
+        item
+          .setTitle('切换到编辑模式')
+          .setIcon('pencil')
+          .onClick(() => {
+            const vs = leaf.getViewState();
+            vs.state = Object.assign({}, vs.state, { mode: 'source' });
+            leaf.setViewState(vs);
+          })
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle('页内查找')
+          .setIcon('search')
+          .onClick(() => {
+            this.app.commands?.executeCommandById?.('editor:open-search');
+          })
+      );
+      if (annot) {
+        menu.addItem((item) =>
+          item
+            .setTitle('本篇标注汇总')
+            .setIcon('highlighter')
+            .onClick(() => annot.toggleSummaryDrawer())
+        );
+      }
+      menu.addItem((item) =>
+        item
+          .setTitle(this.rightDrawerClosed ? '展开大纲' : '收起大纲')
+          .setIcon('panel-right')
+          .onClick(() => this.toggleRightDrawer())
+      );
+      menu.addSeparator();
+    }
+
+    // Navigation & Document Utilities
+    menu.addItem((item) =>
+      item
+        .setTitle('回到顶部')
+        .setIcon('arrow-up-to-line')
+        .onClick(() => {
+          previewEl.scrollTo({ top: 0, behavior: 'smooth' });
+        })
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle('滚到底部')
+        .setIcon('arrow-down-to-line')
+        .onClick(() => {
+          previewEl.scrollTo({ top: previewEl.scrollHeight, behavior: 'smooth' });
+        })
+    );
+    menu.addSeparator();
+    if (annot && (selText || clickedMark)) {
+      menu.addItem((item) =>
+        item
+          .setTitle('本篇标注汇总')
+          .setIcon('highlighter')
+          .onClick(() => annot.toggleSummaryDrawer())
+      );
+    }
+    menu.addItem((item) =>
+      item
+        .setTitle('复制当前文件路径')
+        .setIcon('link')
+        .onClick(() => {
+          navigator.clipboard?.writeText?.(file.path).catch(() => {});
+        })
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle('在系统资源管理器中显示')
+        .setIcon('folder-open')
+        .onClick(() => {
+          this.app.showInFolder?.(file.path);
+        })
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle('导出为 PDF')
+        .setIcon('file-down')
+        .onClick(() => {
+          this.app.commands?.executeCommandById?.('workspace:export-pdf');
+        })
+    );
+
+    if (typeof menu.setUseNativeMenu === 'function') {
+      menu.setUseNativeMenu(false);
+    }
+    menu.showAtPosition({ x: e.clientX, y: e.clientY });
+  }
+
   onunload() {
     this._unloaded = true;
     if (this._reconcileRaf !== null) cancelAnimationFrame(this._reconcileRaf);
@@ -5666,6 +5880,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this._extTimers.clear();
     this.hydrateQueue.length = 0;
     document.removeEventListener('click', this.onDocClick, true);
+    document.removeEventListener('contextmenu', this.onReadingContextMenu, true);
     this.outlineObserver?.disconnect();
     this.cardLazyObserver?.disconnect();
     this.previewSizerObserver?.disconnect();
