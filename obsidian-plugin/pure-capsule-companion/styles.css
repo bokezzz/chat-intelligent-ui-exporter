@@ -643,16 +643,22 @@ body.has-apple-exp-capsule .nav-files-container::before {
 
 .mod-right-split .apple-exp-capsule-wrap {
   padding: 2px 4px 10px 4px;
+  max-width: 100%;
 }
 
 .apple-exp-capsule {
   position: relative;
   height: 36px;
   padding: 0 5px;
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   user-select: none;
   -webkit-app-region: no-drag;
+}
+
+.mod-right-split .apple-exp-capsule {
+  padding: 0 4px;
 }
 
 .apple-exp-svg {
@@ -671,6 +677,11 @@ body.has-apple-exp-capsule .nav-files-container::before {
   align-items: center;
   gap: 1.5px;
   height: 100%;
+  max-width: 100%;
+}
+
+.mod-right-split .apple-exp-items {
+  gap: 1px;
 }
 
 .apple-exp-divider {
@@ -683,6 +694,10 @@ body.has-apple-exp-capsule .nav-files-container::before {
   flex-shrink: 0;
 }
 
+.mod-right-split .apple-exp-divider {
+  margin: 0 3px;
+}
+
 .apple-exp-btn {
   appearance: none;
   -webkit-appearance: none;
@@ -691,6 +706,8 @@ body.has-apple-exp-capsule .nav-files-container::before {
   box-shadow: none !important;
   width: 26px;
   height: 26px;
+  flex: 0 1 26px;
+  min-width: 20px;
   padding: 0 !important;
   margin: 0 !important;
   border-radius: 999px;
@@ -701,6 +718,12 @@ body.has-apple-exp-capsule .nav-files-container::before {
   cursor: pointer;
   will-change: transform;
   transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.mod-right-split .apple-exp-btn {
+  width: 24px;
+  height: 24px;
+  flex: 0 1 24px;
 }
 
 .apple-exp-btn:hover,
