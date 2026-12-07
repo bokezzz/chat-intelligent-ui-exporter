@@ -361,22 +361,22 @@ test('prismVizBlock builds a compact chatgpt-card JSON block by default and supp
   assert.match(legacyBlock, /^`{3,}viz raw title="Counter Card"\n/);
 });
 
-test('installCompanionPlugin writes bundled plugin files into .obsidian/plugins/apple-tree-rail and registers in community-plugins.json', async () => {
+test('installCompanionPlugin writes bundled plugin files into .obsidian/plugins/pure-capsule-companion and registers in community-plugins.json', async () => {
   const vault = memFolder('MyObsidianVault');
   await vault.getDirectoryHandle('.obsidian', {create: true});
   const res = await ob.installCompanionPlugin(vault, {
-    'manifest.json': '{"id":"apple-tree-rail"}',
+    'manifest.json': '{"id":"pure-capsule-companion"}',
     'main.js': 'module.exports = class {};',
     'styles.css': '.ok{}',
     'dil-render.js': '// runtime',
   });
-  assert.equal(res.pluginId, 'apple-tree-rail');
+  assert.equal(res.pluginId, 'pure-capsule-companion');
   assert.equal(res.autoRegistered, true);
-  assert.ok(at(vault, '.obsidian/plugins/apple-tree-rail/manifest.json'));
-  assert.ok(at(vault, '.obsidian/plugins/apple-tree-rail/dil-render.js'));
+  assert.ok(at(vault, '.obsidian/plugins/pure-capsule-companion/manifest.json'));
+  assert.ok(at(vault, '.obsidian/plugins/pure-capsule-companion/dil-render.js'));
   const listBlob = at(vault, '.obsidian/community-plugins.json');
   const listText = await listBlob.text();
-  assert.deepEqual(JSON.parse(listText), ['apple-tree-rail']);
+  assert.deepEqual(JSON.parse(listText), ['pure-capsule-companion']);
 });
 
 test('writeSyncJob migrates an existing synced chat folder to a new category subfolder and removes the old folder', async () => {

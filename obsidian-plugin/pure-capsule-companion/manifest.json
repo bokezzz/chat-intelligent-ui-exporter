@@ -1,0 +1,10 @@
+{
+  "id": "pure-capsule-companion",
+  "name": "Pure Capsule Companion",
+  "version": "1.6.2",
+  "minAppVersion": "1.5.0",
+  "description": "Companion UI engine for Pure Capsule: fluid magnetic SVG docks, composited clip-path centered tabs, Liquid Glass context menus, precision SVG file/outline rails with MathJax TOC, reading-mode highlighter & inline notes, and instant interactive card hydration.",
+  "author": "bokezzz",
+  "authorUrl": "https://github.com/bokezzz",
+  "isDesktopOnly": false
+}

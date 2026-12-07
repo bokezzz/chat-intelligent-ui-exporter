@@ -1,6 +1,6 @@
 # Obsidian Companion Plugin & Theme
 
-This directory contains the official companion Obsidian plugin (**ChatGPT Companion & Tree Rail**, ID: `apple-tree-rail`) and optional centered minimalist theme (**ChatGPT**) for `chat-intelligent-ui-exporter`.
+This directory contains the official companion Obsidian plugin (**Pure Capsule Companion**, ID: `pure-capsule-companion`) and optional centered minimalist theme (**ChatGPT**) for `chat-intelligent-ui-exporter`.
 
 ## Why use the Companion Plugin?
 
@@ -10,7 +10,7 @@ This directory contains the official companion Obsidian plugin (**ChatGPT Compan
 2. **Native ChatGPT Conversation View**:
    - Non-destructively renders exported conversations (`ChatGPT-Raw/` or `tags: [chatgpt]`) with right-aligned user chat bubbles, side-by-side textbook photo thumbnails + zoomable lightbox, compact header pill bar, and `Q1 / Q2` question summaries in the right Outline pane.
 3. **Precision SVG File Tree Rail & Spring Orb**:
-   - Optional CAD-aligned SVG tree connectors, Gaussian wave ticks, and a draggable spring-physics active file indicator (all 3 features can be toggled independently in **Settings → ChatGPT Companion & Tree Rail**).
+   - Optional CAD-aligned SVG tree connectors, Gaussian wave ticks, and a draggable spring-physics active file indicator (all 3 features can be toggled independently in **Settings → Pure Capsule Companion**).
 
 ---
 
@@ -23,5 +23,5 @@ This directory contains the official companion Obsidian plugin (**ChatGPT Compan
 4. Reload or restart Obsidian (the plugin is automatically added to `.obsidian/community-plugins.json`).
 
 ### Option 2: Manual Copy
-- **Plugin**: Copy the `apple-tree-rail/` folder into `<Your-Vault>/.obsidian/plugins/apple-tree-rail/`, then enable **ChatGPT Companion & Tree Rail** under *Settings → Community plugins*.
+- **Plugin**: Copy the `pure-capsule-companion/` folder into `<Your-Vault>/.obsidian/plugins/pure-capsule-companion/`, then enable **Pure Capsule Companion** under *Settings → Community plugins*.
 - **Theme (Optional)**: Copy `themes/ChatGPT/` into `<Your-Vault>/.obsidian/themes/ChatGPT/`, then select **ChatGPT** under *Settings → Appearance → Themes*.

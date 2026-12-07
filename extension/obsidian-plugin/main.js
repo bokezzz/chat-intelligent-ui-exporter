@@ -75,7 +75,7 @@ function loadDilRuntime(plugin) {
     return sharedDilRuntime;
   }
   const basePath = plugin.app?.vault?.adapter?.basePath;
-  const pluginDir = plugin.manifest?.dir || '.obsidian/plugins/apple-tree-rail';
+  const pluginDir = plugin.manifest?.dir || '.obsidian/plugins/pure-capsule-companion';
   if (basePath) {
     const path = require('path');
     const fullPath = path.join(basePath, pluginDir, 'dil-render.js');
@@ -3845,7 +3845,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     try {
       await this.ensureDilRuntimeLoaded();
     } catch (e) {
-      console.error('[apple-tree-rail] Failed to preload dil-render.js:', e);
+      console.error('[pure-capsule-companion] Failed to preload dil-render.js:', e);
     }
 
     this.registerMarkdownCodeBlockProcessor('chatgpt-card', (source, el, ctx) => {
@@ -4146,7 +4146,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       );
       return true;
     } catch (err) {
-      console.warn('[apple-tree-rail] Externalize skipped for', file.path, err);
+      console.warn('[pure-capsule-companion] Externalize skipped for', file.path, err);
       return false;
     } finally {
       setTimeout(() => this._externalizingPaths.delete(file.path), 800);
@@ -4387,7 +4387,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     try {
       return loadDilRuntime(this);
     } catch (_) {
-      const pluginDir = this.manifest?.dir || '.obsidian/plugins/apple-tree-rail';
+      const pluginDir = this.manifest?.dir || '.obsidian/plugins/pure-capsule-companion';
       const src = await this.app.vault.adapter.read(`${pluginDir}/dil-render.js`);
       const scope = {};
       new Function('globalThis', src)(scope);
@@ -4652,7 +4652,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
         this.annotator = new mod.ReadingAnnotatorController(this.app, this);
       }
     } catch (err) {
-      console.error('[apple-tree-rail] Failed to load annotator.js:', err);
+      console.error('[pure-capsule-companion] Failed to load annotator.js:', err);
     }
   }
 

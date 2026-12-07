@@ -606,6 +606,6 @@
   "set.obsPlugin": "配套 Obsidian 插件",
   "set.obsPlugin.desc": "提供轻量卡片秒画、对话气泡灯箱与树状轨道",
   "set.obsPlugin.button": "安装到 Vault…",
-  "obs.pluginInstalled": "已将配套插件安装并注册到「{0}/.obsidian/plugins/apple-tree-rail/」，重启或重载 Obsidian 即可生效。",
+  "obs.pluginInstalled": "已将配套插件安装并注册到「{0}/.obsidian/plugins/pure-capsule-companion/」，重启或重载 Obsidian 即可生效。",
   "obs.pluginNeedVaultRoot": "请先选择包含 .obsidian 目录的 Obsidian 库根目录，再安装配套插件。",
 };

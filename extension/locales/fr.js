@@ -606,6 +606,6 @@
   "set.obsPlugin": "Module compagnon Obsidian",
   "set.obsPlugin.desc": "Rendu rapide des cartes, bulles de discussion et rail",
   "set.obsPlugin.button": "Installer dans le coffre…",
-  "obs.pluginInstalled": "Module installé dans « {0}/.obsidian/plugins/apple-tree-rail/ ». Redémarrez Obsidian pour l’activer.",
+  "obs.pluginInstalled": "Module installé dans « {0}/.obsidian/plugins/pure-capsule-companion/ ». Redémarrez Obsidian pour l’activer.",
   "obs.pluginNeedVaultRoot": "Veuillez d’abord sélectionner le dossier racine de votre coffre Obsidian (contenant .obsidian).",
 };

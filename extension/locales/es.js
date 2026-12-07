@@ -606,6 +606,6 @@
   "set.obsPlugin": "Complemento para Obsidian",
   "set.obsPlugin.desc": "Tarjetas rápidas, burbujas de chat y guía de árbol",
   "set.obsPlugin.button": "Instalar en Vault…",
-  "obs.pluginInstalled": "Complemento instalado en \"{0}/.obsidian/plugins/apple-tree-rail/\". Reinicia o recarga Obsidian para activarlo.",
+  "obs.pluginInstalled": "Complemento instalado en \"{0}/.obsidian/plugins/pure-capsule-companion/\". Reinicia o recarga Obsidian para activarlo.",
   "obs.pluginNeedVaultRoot": "Selecciona primero la carpeta raíz de tu bóveda de Obsidian (la que contiene .obsidian).",
 };

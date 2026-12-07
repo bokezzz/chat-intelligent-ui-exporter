@@ -606,6 +606,6 @@
   "set.obsPlugin": "Plugin complementar do Obsidian",
   "set.obsPlugin.desc": "Cartões rápidos, balões de conversa e trilho de árvore",
   "set.obsPlugin.button": "Instalar no Vault…",
-  "obs.pluginInstalled": "Plugin instalado em \"{0}/.obsidian/plugins/apple-tree-rail/\". Reinicie ou recarregue o Obsidian para ativá-lo.",
+  "obs.pluginInstalled": "Plugin instalado em \"{0}/.obsidian/plugins/pure-capsule-companion/\". Reinicie ou recarregue o Obsidian para ativá-lo.",
   "obs.pluginNeedVaultRoot": "Selecione primeiro a pasta raiz do seu cofre do Obsidian (que contém .obsidian).",
 };

@@ -34,7 +34,7 @@
 本项目基于开源扩展 [`letheli710/chat-intelligent-ui-exporter`](https://github.com/letheli710/chat-intelligent-ui-exporter) 二次开发。在完整保留原有 Markdown、ZIP、交互式 HTML 与 PDF 导出的基础上，重点围绕 **Obsidian 知识库工作流** 进行了深度改造：
 
 - **自动归档，不用手动导出**：对话结束、重新生成或追问更新后，后台静默增量同步到 Obsidian 的 `ChatGPT-Raw/` 目录，同一对话原地更新、不产生重复文件。
-- **智能 UI 在 Obsidian 中原生可交互**：内置轻量伴生插件 [`apple-tree-rail`](obsidian-plugin/README.md)，通过共享 Shadow DOM 引擎渲染紧凑的 `chatgpt-card` JSON 块，彻底告别内嵌大体积运行时与 `iframe` 滚动白屏。
+- **智能 UI 在 Obsidian 中原生可交互**：内置轻量伴生插件 [`pure-capsule-companion`](obsidian-plugin/README.md)，通过共享 Shadow DOM 引擎渲染紧凑的 `chatgpt-card` JSON 块，彻底告别内嵌大体积运行时与 `iframe` 滚动白屏。
 - **可视化目录管理**：在 ChatGPT 页面内直接打开设置浮窗，按多级目录树查看全部已同步对话，支持**拖拽迁移目录**、搜索、一键扫描与二次确认删除。
 - **面向 AI Agent 友好**：每条归档自带标准化 `metadata.json`（含 `conversation_id`、`sync_version`、`content_hash`、`category` 等字段），外部 Agent 可直接增量读取并整理为正式学习笔记。
 - **纯本地运行**：没有后端服务器、不上传数据、不保存 ChatGPT 凭据，所有操作均在本地浏览器与本地文件系统之间完成。
@@ -43,7 +43,7 @@
 flowchart LR
     A["ChatGPT 页面<br/>对话 / 追问 / 智能 UI"] -->|"实时监听 + 哈希去重"| B["浏览器扩展<br/>(Chrome / Edge MV3)"]
     B -->|"静默增量写入 / 拖拽迁移"| C[("Obsidian Vault<br/>ChatGPT-Raw/&lt;分类&gt;/&lt;对话&gt;/")]
-    C --> D["伴生插件 apple-tree-rail<br/>零 iframe 秒开交互卡片"]
+    C --> D["伴生插件 pure-capsule-companion<br/>零 iframe 秒开交互卡片"]
     C --> E["外部 AI Agent<br/>按 metadata.json 增量整理笔记"]
 ```
 
@@ -92,7 +92,7 @@ flowchart LR
 
 1. **选择 Vault 文件夹**：在扩展设置 → **Obsidian** → **笔记文件夹** 中点击 **更改…**，选择你的 Obsidian Vault 根目录并授予读写权限（建议在浏览器提示中选择「每次访问时都允许」）。
 2. **配置同步子目录**：默认写入 `ChatGPT-Raw`（可自定义），可在下方「分类子目录管理」中新建多级子目录（如 `课程笔记`、`项目资料/架构`）或点击 **扫描目录** 导入已有子目录。
-3. **一键安装伴生插件（推荐）**：在设置 → **Obsidian** 中点击 **安装到 Vault…**，扩展会自动将 `apple-tree-rail` 插件写入 `.obsidian/plugins/apple-tree-rail/` 并注册到 `community-plugins.json`，重启或重载 Obsidian 即可生效。
+3. **一键安装伴生插件（推荐）**：在设置 → **Obsidian** 中点击 **安装到 Vault…**，扩展会自动将 `pure-capsule-companion` 插件写入 `.obsidian/plugins/pure-capsule-companion/` 并注册到 `community-plugins.json`，重启或重载 Obsidian 即可生效。
 4. **开启同步**：将「自动同步模式」设为 **按对话** 或 **全部**；之后在 ChatGPT 中聊天即可自动同步，也可随时点击右下角 **立即同步** 手动触发。
 
 ---

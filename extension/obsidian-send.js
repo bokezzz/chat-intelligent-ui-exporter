@@ -398,13 +398,13 @@
   const saveVault = handle => db('readwrite', s => s.put(handle, 'vault'));
   const isVault = async handle => {try {await handle.getDirectoryHandle('.obsidian');return true;} catch {return false;}};
 
-  // Installs or updates the bundled companion plugin into <Vault>/.obsidian/plugins/apple-tree-rail/
+  // Installs or updates the bundled companion plugin into <Vault>/.obsidian/plugins/pure-capsule-companion/
   // and registers it inside .obsidian/community-plugins.json if not already listed.
   async function installCompanionPlugin(vault, files = {}) {
     if (!(await isVault(vault))) throw Error(t('obs.pluginNeedVaultRoot'));
     const obsDir = await vault.getDirectoryHandle('.obsidian', {create: false});
     const pluginsDir = await obsDir.getDirectoryHandle('plugins', {create: true});
-    const pluginId = 'apple-tree-rail';
+    const pluginId = 'pure-capsule-companion';
     const targetDir = await pluginsDir.getDirectoryHandle(pluginId, {create: true});
     const writeText = async (dir, name, text, mime = 'text/plain') => {
       const writable = await (await dir.getFileHandle(name, {create: true})).createWritable();

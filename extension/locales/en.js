@@ -620,6 +620,6 @@
   "set.obsPlugin": "Companion Obsidian plugin",
   "set.obsPlugin.desc": "Zero-iframe card renderer, chat bubbles & tree rail",
   "set.obsPlugin.button": "Install to Vault…",
-  "obs.pluginInstalled": "Companion plugin installed into \"{0}/.obsidian/plugins/apple-tree-rail/\". Reload or restart Obsidian to activate it.",
+  "obs.pluginInstalled": "Companion plugin installed into \"{0}/.obsidian/plugins/pure-capsule-companion/\". Reload or restart Obsidian to activate it.",
   "obs.pluginNeedVaultRoot": "Please select the root folder of your Obsidian Vault (the folder containing .obsidian) first.",
 };

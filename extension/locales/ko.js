@@ -606,6 +606,6 @@
   "set.obsPlugin": "전용 Obsidian 플러그인",
   "set.obsPlugin.desc": "초고속 카드 렌더링, 대화 말풍선 및 트리 레일",
   "set.obsPlugin.button": "Vault에 설치…",
-  "obs.pluginInstalled": "전용 플러그인이 \"{0}/.obsidian/plugins/apple-tree-rail/\"에 설치되었습니다. Obsidian을 다시 시작하면 적용됩니다.",
+  "obs.pluginInstalled": "전용 플러그인이 \"{0}/.obsidian/plugins/pure-capsule-companion/\"에 설치되었습니다. Obsidian을 다시 시작하면 적용됩니다.",
   "obs.pluginNeedVaultRoot": "먼저 .obsidian 폴더가 포함된 Obsidian 보관함 루트 폴더를 선택해 주세요.",
 };

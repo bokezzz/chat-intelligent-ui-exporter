@@ -1,9 +1,10 @@
 {
-  "id": "apple-tree-rail",
-  "name": "ChatGPT Companion & Tree Rail",
-  "version": "1.6.1",
+  "id": "pure-capsule-companion",
+  "name": "Pure Capsule Companion",
+  "version": "1.6.2",
   "minAppVersion": "1.5.0",
-  "description": "High-performance zero-iframe DIL card renderer (lazy hydration + shared CSSOM), zero-reflow SVG fluid docks, composited clip-path centered tabs, conversation reader, and single-path SVG tree rail.",
-  "author": "Antigravity",
+  "description": "Companion UI engine for Pure Capsule: fluid magnetic SVG docks, composited clip-path centered tabs, Liquid Glass context menus, precision SVG file/outline rails with MathJax TOC, reading-mode highlighter & inline notes, and instant interactive card hydration.",
+  "author": "bokezzz",
+  "authorUrl": "https://github.com/bokezzz",
   "isDesktopOnly": false
 }

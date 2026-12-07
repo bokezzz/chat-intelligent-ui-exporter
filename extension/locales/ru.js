@@ -606,6 +606,6 @@
   "set.obsPlugin": "Плагин-компаньон для Obsidian",
   "set.obsPlugin.desc": "Быстрые карточки, пузыри чата и направляющая дерева",
   "set.obsPlugin.button": "Установить в хранилище…",
-  "obs.pluginInstalled": "Плагин установлен в «{0}/.obsidian/plugins/apple-tree-rail/». Перезапустите Obsidian для активации.",
+  "obs.pluginInstalled": "Плагин установлен в «{0}/.obsidian/plugins/pure-capsule-companion/». Перезапустите Obsidian для активации.",
   "obs.pluginNeedVaultRoot": "Сначала выберите корневую папку хранилища Obsidian (содержащую .obsidian).",
 };

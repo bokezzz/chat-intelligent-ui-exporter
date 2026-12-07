@@ -606,6 +606,6 @@
   "set.obsPlugin": "配套 Obsidian 外掛",
   "set.obsPlugin.desc": "提供輕量卡片秒畫、對話氣泡燈箱與樹狀軌道",
   "set.obsPlugin.button": "安裝至 Vault…",
-  "obs.pluginInstalled": "已將配套外掛安裝並註冊至「{0}/.obsidian/plugins/apple-tree-rail/」，重新啟動或重載 Obsidian 即可生效。",
+  "obs.pluginInstalled": "已將配套外掛安裝並註冊至「{0}/.obsidian/plugins/pure-capsule-companion/」，重新啟動或重載 Obsidian 即可生效。",
   "obs.pluginNeedVaultRoot": "請先選擇包含 .obsidian 目錄的 Obsidian 儲存庫根目錄，再安裝配套外掛。",
 };

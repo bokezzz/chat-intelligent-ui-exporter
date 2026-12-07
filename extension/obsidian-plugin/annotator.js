@@ -909,7 +909,7 @@ class ReadingAnnotatorController {
         setTimeout(restore, 90);
       }
     } catch (err) {
-      console.error('[apple-tree-rail] Annotation write failed:', err);
+      console.error('[pure-capsule-companion] Annotation write failed:', err);
     } finally {
       this._mutating = false;
     }

@@ -606,6 +606,6 @@
   "set.obsPlugin": "専用 Obsidian プラグイン",
   "set.obsPlugin.desc": "高速カード描画・チャットバブル・ツリーレール",
   "set.obsPlugin.button": "Vault に導入…",
-  "obs.pluginInstalled": "専用プラグインを「{0}/.obsidian/plugins/apple-tree-rail/」に導入しました。Obsidian を再起動すると有効になります。",
+  "obs.pluginInstalled": "専用プラグインを「{0}/.obsidian/plugins/pure-capsule-companion/」に導入しました。Obsidian を再起動すると有効になります。",
   "obs.pluginNeedVaultRoot": "先に .obsidian を含む Obsidian 保管庫のルートフォルダを選択してください。",
 };

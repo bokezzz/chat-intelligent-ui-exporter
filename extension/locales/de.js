@@ -606,6 +606,6 @@
   "set.obsPlugin": "Obsidian-Begleit-Plugin",
   "set.obsPlugin.desc": "Schnelle Karten, Chat-Blasen und Dateibaum-Schiene",
   "set.obsPlugin.button": "Im Vault installieren…",
-  "obs.pluginInstalled": "Begleit-Plugin in „{0}/.obsidian/plugins/apple-tree-rail/“ installiert. Obsidian neu starten oder neu laden, um es zu aktivieren.",
+  "obs.pluginInstalled": "Begleit-Plugin in „{0}/.obsidian/plugins/pure-capsule-companion/“ installiert. Obsidian neu starten oder neu laden, um es zu aktivieren.",
   "obs.pluginNeedVaultRoot": "Bitte zuerst den Stammordner deines Obsidian-Vaults (mit dem Ordner .obsidian) auswählen.",
 };
