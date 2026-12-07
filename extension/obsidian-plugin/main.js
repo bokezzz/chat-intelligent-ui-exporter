@@ -4014,6 +4014,108 @@ class FluidMenuEnhancer {
 }
 
 /* ==========================================================================
+   Engine 5: FloatingSearchEnhancer
+   Drives specular Liquid Glass cursor sheen, dynamic query width state,
+   match-count pulse tick, and subtle no-match shake on `.document-search-container`.
+   ========================================================================== */
+class FloatingSearchEnhancer {
+  constructor() {
+    this.boundBoxes = new WeakSet();
+    this.countObservers = new Set();
+
+    this.onPointerMove = (e) => {
+      const box = e.target?.closest?.('.mod-root .document-search-container');
+      if (!box) return;
+      const r = box.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      box.style.setProperty('--pc-mx', `${(e.clientX - r.left).toFixed(1)}px`);
+      box.style.setProperty('--pc-my', `${(e.clientY - r.top).toFixed(1)}px`);
+    };
+
+    this.onInput = (e) => {
+      const box = e.target?.closest?.('.mod-root .document-search-container');
+      if (!box) return;
+      this.bindBox(box);
+      this.syncState(box, false);
+    };
+
+    document.addEventListener('pointermove', this.onPointerMove, { passive: true });
+    document.addEventListener('input', this.onInput, true);
+
+    this.rootObserver = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          if (node.classList?.contains('document-search-container')) {
+            this.bindBox(node);
+          } else if (node.querySelector) {
+            const found = node.querySelector('.document-search-container');
+            if (found) this.bindBox(found);
+          }
+        }
+      }
+    });
+    this.rootObserver.observe(document.body, { childList: true, subtree: true });
+
+    document.querySelectorAll('.mod-root .document-search-container').forEach((box) => {
+      this.bindBox(box);
+    });
+  }
+
+  bindBox(box) {
+    if (!box || this.boundBoxes.has(box)) return;
+    this.boundBoxes.add(box);
+    const countEl = box.querySelector('.document-search-count');
+    if (countEl) {
+      let lastText = countEl.textContent || '';
+      const obs = new MutationObserver(() => {
+        const nextText = countEl.textContent || '';
+        const changed = nextText !== lastText;
+        lastText = nextText;
+        this.syncState(box, changed);
+      });
+      obs.observe(countEl, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+      this.countObservers.add(obs);
+    }
+    this.syncState(box, false);
+  }
+
+  syncState(box, countChanged) {
+    const input = box.querySelector('.document-search-input input');
+    const countEl = box.querySelector('.document-search-count');
+    const hasQuery = !!(input && input.value.trim().length > 0);
+    box.classList.toggle('has-query', hasQuery);
+
+    const countText = (countEl?.textContent || '').trim();
+    const isCountVisible = countEl && countEl.style.display !== 'none';
+    const isNoMatch = hasQuery && isCountVisible && /^0\s*\/\s*0$/.test(countText);
+    const wasNoMatch = box.classList.contains('is-no-match');
+    box.classList.toggle('is-no-match', isNoMatch);
+
+    if (isNoMatch && !wasNoMatch) {
+      box.classList.remove('is-shaking');
+      void box.offsetWidth;
+      box.classList.add('is-shaking');
+      setTimeout(() => box.classList.remove('is-shaking'), 340);
+    }
+
+    if (countChanged && countEl && isCountVisible && !isNoMatch) {
+      countEl.classList.remove('is-tick');
+      void countEl.offsetWidth;
+      countEl.classList.add('is-tick');
+    }
+  }
+
+  destroy() {
+    document.removeEventListener('pointermove', this.onPointerMove);
+    document.removeEventListener('input', this.onInput, true);
+    this.rootObserver?.disconnect();
+    for (const obs of this.countObservers) obs.disconnect();
+    this.countObservers.clear();
+  }
+}
+
+/* ==========================================================================
    Main Plugin — Lazy Card Hydration + O(1) Fast-Skip PostProcessor
    ========================================================================== */
 module.exports = class AppleTreeRailPlugin extends Plugin {
@@ -4052,6 +4154,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.centerTabBar = null;
     this.annotator = null;
     this.menuEnhancer = null;
+    this.searchEnhancer = null;
     this.leftDrawerClosed = false;
     this.rightDrawerClosed = false;
     this._drawerWarmReady = false;
@@ -4172,6 +4275,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       this.observeOutlinePanel();
       this.syncAnnotator();
       if (!this.menuEnhancer) this.menuEnhancer = new FluidMenuEnhancer(this.app);
+      if (!this.searchEnhancer) this.searchEnhancer = new FloatingSearchEnhancer();
       if (this.settings.autoExternalizeCards) {
         setTimeout(() => {
           if (!this._unloaded) this.externalizeBloatedVaultNotes();
@@ -6153,6 +6257,8 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.annotator = null;
     this.menuEnhancer?.destroy();
     this.menuEnhancer = null;
+    this.searchEnhancer?.destroy();
+    this.searchEnhancer = null;
     this.centerTabBar?.destroy();
     this.centerTabBar = null;
     this.rightWakePill?.remove();
