@@ -747,6 +747,7 @@ class ReadingAnnotatorController {
     this.noteCloseBtn.innerHTML = ICON_CLOSE;
     this.noteCloseBtn.addEventListener('click', () => this.hideNotePopover());
     this.noteHeaderEl.append(this.noteQuoteEl, this.noteCloseBtn);
+    this.attachDragHandle(this.notePopEl, this.noteHeaderEl);
 
     // Highlight background color selector inside Note Editor (includes "No Fill / Pure Note"!)
     this.noteColorRowEl = document.createElement('div');
@@ -872,6 +873,7 @@ class ReadingAnnotatorController {
     qaCloseBtn.addEventListener('click', () => this.hideQaPopover());
     qaHeadRight.append(this.qaColorRowEl, qaCloseBtn);
     qaHead.append(qaHeadLeft, qaHeadRight);
+    this.attachDragHandle(this.qaPopEl, qaHead);
 
     // Main Split Body: Left (Note Q&A Editor) | Right (Spacious AI Workspace)
     const qaBody = document.createElement('div');
@@ -1177,37 +1179,7 @@ class ReadingAnnotatorController {
     sumClose.addEventListener('click', () => this.closeSummaryDrawer());
     sumHeadActs.append(this.summaryExportBtn, this.docAiClearBtn, sumClose);
     sumHead.append(segWrap, sumHeadActs);
-
-    // Allow dragging the drawer gently by its header bar
-    sumHead.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('button, select, input')) return;
-      e.preventDefault();
-      const rect = this.summaryEl.getBoundingClientRect();
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const origLeft = rect.left;
-      const origTop = rect.top;
-      this.summaryEl.style.right = 'auto';
-      this.summaryEl.style.left = `${Math.round(origLeft)}px`;
-      this.summaryEl.style.top = `${Math.round(origTop)}px`;
-      sumHead.classList.add('is-dragging');
-
-      const onMove = (ev) => {
-        const w = this.summaryEl.offsetWidth || rect.width;
-        const h = this.summaryEl.offsetHeight || rect.height;
-        const nextL = Math.max(10, Math.min(window.innerWidth - w - 10, origLeft + (ev.clientX - startX)));
-        const nextT = Math.max(46, Math.min(window.innerHeight - Math.min(h, 120) - 10, origTop + (ev.clientY - startY)));
-        this.summaryEl.style.left = `${Math.round(nextL)}px`;
-        this.summaryEl.style.top = `${Math.round(nextT)}px`;
-      };
-      const onUp = () => {
-        sumHead.classList.remove('is-dragging');
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-    });
+    this.attachDragHandle(this.summaryEl, sumHead);
 
     // Tab 1: Annotations & Q&A List Pane
     this.summaryListPaneEl = document.createElement('div');
@@ -1313,6 +1285,46 @@ class ReadingAnnotatorController {
 
     this.summaryEl.append(sumHead, this.summaryListPaneEl, this.summaryAiPaneEl);
     document.body.appendChild(this.summaryEl);
+  }
+
+  attachDragHandle(panelEl, handleEl) {
+    if (!panelEl || !handleEl) return;
+    handleEl.classList.add('pc-drag-handle');
+    handleEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target instanceof Element && e.target.closest('button, select, input, textarea, a')) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      const rect = panelEl.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origLeft = rect.left;
+      const origTop = rect.top;
+
+      panelEl.style.right = 'auto';
+      panelEl.style.left = `${Math.round(origLeft)}px`;
+      panelEl.style.top = `${Math.round(origTop)}px`;
+      panelEl.classList.add('is-dragging-panel');
+      handleEl.classList.add('is-dragging');
+
+      const onMove = (ev) => {
+        const w = panelEl.offsetWidth || rect.width;
+        const h = panelEl.offsetHeight || rect.height;
+        const nextL = Math.max(10, Math.min(window.innerWidth - Math.min(w, 160) - 10, origLeft + (ev.clientX - startX)));
+        const nextT = Math.max(44, Math.min(window.innerHeight - Math.min(h, 80) - 10, origTop + (ev.clientY - startY)));
+        panelEl.style.left = `${Math.round(nextL)}px`;
+        panelEl.style.top = `${Math.round(nextT)}px`;
+      };
+      const onUp = () => {
+        panelEl.classList.remove('is-dragging-panel');
+        handleEl.classList.remove('is-dragging');
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
   }
 
   makeToolBtn(svgHtml, title, onClick) {
