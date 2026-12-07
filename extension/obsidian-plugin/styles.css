@@ -3298,3 +3298,594 @@ body.theme-dark .markdown-preview-view .is-flashing::after {
   72%  { opacity: 0.85; }
   100% { opacity: 0; }
 }
+
+/* ==========================================================================
+   Inline Q&A Doubt Markers, Live AI Popover & Whole-Note AI Companion Drawer
+   ========================================================================== */
+.markdown-preview-view mark.pc-has-qa {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.8px;
+  text-underline-offset: 3.5px;
+  text-decoration-color: rgba(43, 138, 156, 0.72);
+  cursor: pointer;
+}
+
+.markdown-preview-view mark.pc-has-qa.pc-qa-solved {
+  text-decoration-color: rgba(46, 160, 107, 0.72);
+}
+
+.markdown-preview-view mark.pc-has-qa::after {
+  content: "?";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-left: 3px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: super;
+  color: #ffffff;
+  background-color: #2b8a9c;
+  box-shadow: 0 1px 3px rgba(43, 138, 156, 0.35);
+}
+
+.markdown-preview-view mark.pc-has-qa.pc-qa-solved::after {
+  content: "✓";
+  font-size: 8.5px;
+  background-color: #2ea06b;
+  box-shadow: 0 1px 3px rgba(46, 160, 107, 0.32);
+}
+
+.pc-annot-tool-btn.is-qa-btn:hover {
+  color: #2b8a9c;
+}
+
+/* Q&A Popover Card */
+.pc-qa-popover {
+  position: fixed;
+  z-index: 912;
+  width: 392px;
+  max-width: calc(100vw - 28px);
+  max-height: calc(100vh - 76px);
+  overflow-y: auto;
+  padding: 13px 14px;
+  border-radius: 18px;
+  background-color: var(--pc-pop-bg);
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  box-shadow: var(--pc-pop-shadow);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 8px, 0) scale(0.96);
+  transition:
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pc-qa-popover.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.pc-qa-head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pc-qa-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #2b8a9c;
+  background-color: rgba(43, 138, 156, 0.12);
+  flex-shrink: 0;
+}
+
+body.theme-dark .pc-qa-badge {
+  color: #5cc8dc;
+  background-color: rgba(92, 200, 220, 0.16);
+}
+
+.pc-qa-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 7px 0 5px 0;
+}
+
+.pc-qa-field-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--apple-tabs-muted-fg);
+}
+
+.pc-qa-q-input {
+  min-height: 48px !important;
+}
+
+.pc-qa-a-input {
+  min-height: 76px !important;
+}
+
+.pc-qa-ai-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(43, 138, 156, 0.28) !important;
+  background: linear-gradient(135deg, rgba(43, 138, 156, 0.12), rgba(124, 92, 255, 0.10)) !important;
+  color: #1f7485 !important;
+  font-size: 11.5px !important;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: transform 140ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+body.theme-dark .pc-qa-ai-btn {
+  color: #7bd6e8 !important;
+  border-color: rgba(92, 200, 220, 0.32) !important;
+  background: linear-gradient(135deg, rgba(92, 200, 220, 0.16), rgba(154, 128, 255, 0.14)) !important;
+}
+
+.pc-qa-ai-btn:hover {
+  transform: translateY(-0.5px);
+  border-color: rgba(43, 138, 156, 0.48) !important;
+}
+
+.pc-qa-ai-btn:active {
+  transform: scale(0.95);
+}
+
+.pc-qa-ai-btn.is-streaming {
+  color: #c93b32 !important;
+  border-color: rgba(225, 68, 58, 0.35) !important;
+  background: rgba(225, 68, 58, 0.10) !important;
+}
+
+.pc-qa-config-hint {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  color: var(--apple-tabs-muted-fg);
+  background-color: var(--apple-tabs-track-fill);
+  border: 1px solid var(--apple-rim-mid);
+}
+
+.pc-qa-config-hint.is-visible {
+  display: flex;
+}
+
+.pc-qa-config-link {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 22px;
+  padding: 0 9px !important;
+  border-radius: 999px !important;
+  border: none !important;
+  background-color: var(--apple-tabs-active-fg) !important;
+  color: var(--background-primary, #ffffff) !important;
+  font-size: 11px !important;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Multi-turn Q&A AI Thread inside Popover */
+.pc-qa-thread-wrap {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--apple-rim-lo);
+}
+
+.pc-qa-thread-wrap.is-open {
+  display: flex;
+}
+
+.pc-qa-thread {
+  max-height: 210px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 2px;
+}
+
+.pc-qa-msg {
+  padding: 8px 10px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  line-height: 1.56;
+  word-break: break-word;
+}
+
+.pc-qa-msg.is-user {
+  align-self: flex-end;
+  max-width: 88%;
+  background-color: var(--apple-tabs-active-fg);
+  color: var(--background-primary, #ffffff);
+  border-bottom-right-radius: 4px;
+}
+
+.pc-qa-msg.is-assistant {
+  align-self: stretch;
+  background-color: var(--apple-tabs-track-fill);
+  color: var(--apple-tabs-active-fg);
+  border: 0.5px solid var(--apple-rim-lo);
+  border-bottom-left-radius: 4px;
+}
+
+.pc-qa-msg.is-error {
+  color: #c93b32;
+  background-color: rgba(225, 68, 58, 0.08);
+  border-color: rgba(225, 68, 58, 0.22);
+}
+
+.pc-qa-msg-body.is-thinking {
+  color: var(--apple-tabs-muted-fg);
+  font-style: italic;
+}
+
+.pc-qa-msg-acts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 0.5px solid var(--apple-rim-lo);
+}
+
+.pc-qa-mini-act {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 21px;
+  padding: 0 8px !important;
+  border-radius: 999px !important;
+  border: 0.5px solid var(--apple-rim-mid) !important;
+  background-color: var(--apple-tabs-active-bg) !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  font-size: 11px !important;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.pc-qa-mini-act:hover {
+  color: var(--apple-tabs-active-fg) !important;
+  border-color: var(--apple-rim-hi) !important;
+}
+
+.pc-qa-followup-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pc-qa-followup-input {
+  flex: 1 1 auto;
+  height: 30px !important;
+  padding: 0 11px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--apple-rim-mid) !important;
+  background-color: var(--apple-tabs-track-fill) !important;
+  color: var(--apple-tabs-active-fg) !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+}
+
+.pc-qa-followup-input:focus {
+  outline: none !important;
+  border-color: rgba(43, 138, 156, 0.48) !important;
+}
+
+.pc-qa-send-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 28px;
+  height: 28px;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  border: none !important;
+  background-color: var(--apple-tabs-active-fg) !important;
+  color: var(--background-primary, #ffffff) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: none !important;
+  transition: opacity 130ms ease, transform 130ms ease;
+}
+
+.pc-qa-send-btn:hover {
+  opacity: 0.88;
+}
+
+.pc-qa-send-btn:active {
+  transform: scale(0.91);
+}
+
+.pc-qa-send-btn.is-streaming {
+  background-color: #d94136 !important;
+  color: #ffffff !important;
+}
+
+/* Hover Preview Card Q&A Layout */
+.pc-hover-qa-q,
+.pc-hover-qa-a {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pc-hover-qa-a {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 0.5px solid var(--apple-rim-lo);
+}
+
+.pc-hover-qa-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pc-hover-qa-tag.is-q {
+  background-color: rgba(43, 138, 156, 0.14);
+  color: #2b8a9c;
+}
+
+.pc-hover-qa-tag.is-a {
+  background-color: rgba(46, 160, 107, 0.14);
+  color: #2ea06b;
+}
+
+body.theme-dark .pc-hover-qa-tag.is-q {
+  background-color: rgba(92, 200, 220, 0.18);
+  color: #6cd2e4;
+}
+
+body.theme-dark .pc-hover-qa-tag.is-a {
+  background-color: rgba(76, 195, 138, 0.18);
+  color: #6cd9a4;
+}
+
+.pc-hover-qa-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pc-hover-qa-empty {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--apple-tabs-muted-fg);
+  opacity: 0.8;
+}
+
+/* Summary Drawer Segmented Tabs + Q&A Cards + Whole-Note AI Companion */
+.pc-summary-drawer {
+  width: 348px;
+}
+
+.pc-summary-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2.5px;
+  border-radius: 999px;
+  background-color: var(--apple-tabs-track-fill);
+  border: 0.5px solid var(--apple-rim-lo);
+}
+
+.pc-summary-tab {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  font-size: 12px !important;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+.pc-summary-tab.is-active {
+  background-color: var(--apple-tabs-active-bg) !important;
+  color: var(--apple-tabs-active-fg) !important;
+  box-shadow: var(--apple-tabs-active-shadow) !important;
+}
+
+.pc-summary-pane {
+  display: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.pc-summary-pane.is-active {
+  display: flex;
+}
+
+.pc-summary-item.is-color-qa .pc-summary-color-bar {
+  background-color: #2b8a9c;
+}
+
+.pc-summary-item-qa {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background-color: var(--apple-tabs-active-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--apple-tabs-active-fg);
+}
+
+.pc-summary-qa-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.pc-summary-qa-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.pc-summary-qa-open-tag {
+  align-self: flex-start;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #2b8a9c;
+  background-color: rgba(43, 138, 156, 0.12);
+}
+
+/* Whole-Note AI Companion Pane */
+.pc-ai-pane {
+  height: 460px;
+  max-height: calc(100vh - 140px);
+}
+
+.pc-ai-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pc-ai-setup-card,
+.pc-ai-welcome {
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.pc-ai-setup-title,
+.pc-ai-welcome-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--apple-tabs-active-fg);
+}
+
+.pc-ai-setup-desc,
+.pc-ai-welcome-sub {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--apple-tabs-muted-fg);
+}
+
+.pc-ai-quick-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.pc-ai-quick-chip {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  text-align: left;
+  padding: 8px 11px !important;
+  border-radius: 11px !important;
+  border: 1px solid var(--apple-rim-mid) !important;
+  background-color: var(--apple-tabs-track-fill) !important;
+  color: var(--apple-tabs-active-fg) !important;
+  font-size: 12px !important;
+  line-height: 1.45;
+  cursor: pointer;
+  box-shadow: none !important;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.pc-ai-quick-chip:hover {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+  border-color: var(--apple-rim-hi) !important;
+}
+
+.pc-ai-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  padding: 9px 12px 11px 12px;
+  border-top: 1px solid var(--apple-rim-lo);
+}
+
+.pc-ai-input {
+  flex: 1 1 auto;
+  min-height: 36px;
+  max-height: 110px;
+  resize: none;
+  padding: 7px 10px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--apple-rim-mid) !important;
+  background-color: var(--apple-tabs-track-fill) !important;
+  color: var(--apple-tabs-active-fg) !important;
+  font-family: var(--font-text);
+  font-size: 12.5px;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+
+.pc-ai-input:focus {
+  outline: none !important;
+  border-color: rgba(43, 138, 156, 0.48) !important;
+}
+
+.pc-qa-msg-body mjx-container.pc-note-math,
+.pc-summary-qa-val mjx-container.pc-note-math {
+  font-size: 0.94em !important;
+  margin: 0 0.06em !important;
+}

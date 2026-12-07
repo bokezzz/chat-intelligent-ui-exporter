@@ -24,6 +24,10 @@ const ICON_HIGHLIGHTER = `<svg viewBox="0 0 16 16" width="14" height="14" fill="
 const ICON_CLOSE = `<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="3" y1="3" x2="9" y2="9"/><line x1="9" y1="3" x2="3" y2="9"/></svg>`;
 const ICON_EDIT = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.2 2.4a1.6 1.6 0 0 1 2.3 2.3L6 12.2l-3.2.8.8-3.2 7.6-7.4Z"/></svg>`;
 const ICON_TRASH = `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10"/><path d="M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5"/><path d="M4.5 4.5 5.2 13a1 1 0 0 0 1 .9h3.6a1 1 0 0 0 1-.9l.7-8.5"/></svg>`;
+const ICON_QUESTION = `<svg viewBox="0 0 16 16" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.1"/><path d="M6.1 6.3a2 2 0 0 1 3.7.9c0 1.2-1.8 1.6-1.8 2.6"/><circle cx="8" cy="11.9" r="0.65" fill="currentColor" stroke="none"/></svg>`;
+const ICON_SPARKLE = `<svg viewBox="0 0 16 16" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 9.4 6.2 13.4 7.6 9.4 9 8 13 6.6 9 2.6 7.6 6.6 6.2 8 2.2Z"/></svg>`;
+const ICON_SEND = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5V3.5"/><path d="m4.2 7.2 3.8-3.7 3.8 3.7"/></svg>`;
+const ICON_STOP = `<svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor"><rect x="3.5" y="3.5" width="9" height="9" rx="2"/></svg>`;
 
 function escapeHtmlAttr(str) {
   return String(str || '')
@@ -67,10 +71,13 @@ function detectColorFromClassStr(cls) {
   return 'yellow';
 }
 
-function buildMarkTag(innerText, colorId, noteText) {
+function buildMarkTag(innerText, colorId, noteText, qaQuestion = '', qaAnswer = '') {
   const cleanNote = String(noteText || '').trim();
+  const cleanQ = String(qaQuestion || '').trim();
+  const cleanA = String(qaAnswer || '').trim();
   const hasNote = cleanNote.length > 0;
-  if (!hasNote && colorId === 'yellow') {
+  const hasQa = cleanQ.length > 0 || cleanA.length > 0;
+  if (!hasNote && !hasQa && colorId === 'yellow') {
     return `==${innerText}==`;
   }
   const classes = [];
@@ -80,8 +87,14 @@ function buildMarkTag(innerText, colorId, noteText) {
     classes.push('pc-note-only');
   }
   if (hasNote) classes.push('pc-has-note');
+  if (hasQa) {
+    classes.push('pc-has-qa');
+    classes.push(cleanA.length > 0 ? 'pc-qa-solved' : 'pc-qa-open');
+  }
   const noteAttr = hasNote ? ` data-note="${escapeHtmlAttr(cleanNote)}"` : '';
-  return `<mark class="${classes.join(' ')}"${noteAttr}>${innerText}</mark>`;
+  const qAttr = cleanQ ? ` data-q="${escapeHtmlAttr(cleanQ)}"` : '';
+  const aAttr = cleanA ? ` data-a="${escapeHtmlAttr(cleanA)}"` : '';
+  return `<mark class="${classes.join(' ')}"${noteAttr}${qAttr}${aAttr}>${innerText}</mark>`;
 }
 
 /**
@@ -328,12 +341,18 @@ function parseAllAnnotations(content) {
         const inner = m[2];
         const clsMatch = attrs.match(/class="([^"]*)"/);
         const noteMatch = attrs.match(/data-note="([^"]*)"/);
+        const qMatch = attrs.match(/data-q="([^"]*)"/);
+        const aMatch = attrs.match(/data-a="([^"]*)"/);
         const color = detectColorFromClassStr(clsMatch?.[1] || '');
         const note = noteMatch ? unescapeHtmlAttr(noteMatch[1]) : '';
+        const question = qMatch ? unescapeHtmlAttr(qMatch[1]) : '';
+        const answer = aMatch ? unescapeHtmlAttr(aMatch[1]) : '';
         results.push({
           type: 'mark',
           color,
           note,
+          question,
+          answer,
           text: inner,
           plainText: buildSourceTextMap(inner).plain.trim(),
           line: lineNo,
@@ -349,6 +368,8 @@ function parseAllAnnotations(content) {
           type: 'underline',
           color: 'underline',
           note: '',
+          question: '',
+          answer: '',
           text: inner,
           plainText: buildSourceTextMap(inner).plain.trim(),
           line: lineNo,
@@ -364,6 +385,8 @@ function parseAllAnnotations(content) {
           type: 'eq',
           color: 'yellow',
           note: '',
+          question: '',
+          answer: '',
           text: inner,
           plainText: buildSourceTextMap(inner).plain.trim(),
           line: lineNo,
@@ -457,11 +480,18 @@ class ReadingAnnotatorController {
     this.activeSelectionCtx = null; // { view, file, section, selectedText, prefix, suffix, rect, existingMarkEl }
     this.editingNoteCtx = null;
     this.editingNoteColor = 'none';
+    this.editingQaCtx = null;
+    this.editingQaColor = 'none';
+    this.qaChatHistory = []; // Array<{ role: 'user' | 'assistant', content: string }>
+    this.qaAbortCtrl = null;
     this.hoverMarkEl = null;
     this.hoverShowTimer = null;
     this.hoverHideTimer = null;
     this.summaryOpen = false;
-    this.summaryFilter = 'all'; // 'all' | 'notes' | colorId
+    this.summaryTab = 'list'; // 'list' | 'ai'
+    this.summaryFilter = 'all'; // 'all' | 'notes' | 'qa' | colorId
+    this.docChatHistories = new Map(); // filePath -> Array<{ role, content }>
+    this.docAiAbortCtrl = null;
     this.selTimer = null;
     this._badgeTimer = null;
     this._toastTimer = null;
@@ -476,7 +506,7 @@ class ReadingAnnotatorController {
 
   mountUI() {
     document
-      .querySelectorAll('.pc-annot-toolbar, .pc-note-popover, .pc-note-hover-card, .pc-summary-drawer, .pc-annot-toast')
+      .querySelectorAll('.pc-annot-toolbar, .pc-note-popover, .pc-qa-popover, .pc-note-hover-card, .pc-summary-drawer, .pc-annot-toast')
       .forEach((n) => n.remove());
 
     this.toastEl = document.createElement('div');
@@ -519,6 +549,8 @@ class ReadingAnnotatorController {
     this.boldBtn = this.makeToolBtn(ICON_BOLD, '重点加粗', () => this.applyInlineWrap('bold'));
     this.underlineBtn = this.makeToolBtn(ICON_UNDERLINE, '下划线', () => this.applyInlineWrap('underline'));
     this.noteBtn = this.makeToolBtn(ICON_NOTE, '写批注 / 想法', () => this.openNoteEditor());
+    this.qaBtn = this.makeToolBtn(ICON_QUESTION, '记下疑问 / 问 AI', () => this.openQaEditor());
+    this.qaBtn.classList.add('is-qa-btn');
 
     const sep2 = document.createElement('span');
     sep2.className = 'pc-annot-sep';
@@ -533,6 +565,7 @@ class ReadingAnnotatorController {
       this.boldBtn,
       this.underlineBtn,
       this.noteBtn,
+      this.qaBtn,
       sep2,
       this.copyBtn,
       this.clearBtn
@@ -630,7 +663,190 @@ class ReadingAnnotatorController {
     this.notePopEl.append(this.noteHeaderEl, this.noteColorRowEl, this.noteInputEl, this.noteFooterEl);
     document.body.appendChild(this.notePopEl);
 
-    // 2B. Lightweight Hover Preview Card for existing notes (hover to read, click to edit)
+    // 2A. Q&A Doubt + Manual Answer + Live AI Multi-Turn Popover
+    this.qaPopEl = document.createElement('div');
+    this.qaPopEl.className = 'pc-qa-popover pc-annot-ui';
+    this.qaPopEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.qaPopEl.addEventListener('click', (e) => e.stopPropagation());
+
+    const qaHead = document.createElement('div');
+    qaHead.className = 'pc-note-pop-header';
+    const qaHeadLeft = document.createElement('div');
+    qaHeadLeft.className = 'pc-qa-head-left';
+    const qaBadge = document.createElement('span');
+    qaBadge.className = 'pc-qa-badge';
+    qaBadge.innerHTML = `${ICON_QUESTION}<span>疑问</span>`;
+    this.qaQuoteEl = document.createElement('div');
+    this.qaQuoteEl.className = 'pc-note-pop-quote';
+    qaHeadLeft.append(qaBadge, this.qaQuoteEl);
+
+    const qaCloseBtn = document.createElement('button');
+    qaCloseBtn.type = 'button';
+    qaCloseBtn.className = 'pc-icon-mini-btn';
+    qaCloseBtn.title = '关闭';
+    qaCloseBtn.innerHTML = ICON_CLOSE;
+    qaCloseBtn.addEventListener('click', () => this.hideQaPopover());
+    qaHead.append(qaHeadLeft, qaCloseBtn);
+
+    // Color picker row for Q&A highlight background
+    this.qaColorRowEl = document.createElement('div');
+    this.qaColorRowEl.className = 'pc-note-color-row';
+    const qaColorLabel = document.createElement('span');
+    qaColorLabel.className = 'pc-note-color-label';
+    qaColorLabel.textContent = '底色';
+    this.qaColorBtns = new Map();
+    this.qaColorRowEl.appendChild(qaColorLabel);
+    for (const opt of [{ id: 'none', label: '纯疑问（无荧光底色）', dot: null }, ...HL_COLORS]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pc-note-color-chip';
+      if (opt.id === 'none') b.classList.add('is-none');
+      b.title = opt.label;
+      b.setAttribute('aria-label', opt.label);
+      const d = document.createElement('span');
+      d.className = 'pc-note-color-dot';
+      if (opt.dot) d.style.backgroundColor = opt.dot;
+      b.appendChild(d);
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.setEditingQaColor(opt.id);
+      });
+      this.qaColorRowEl.appendChild(b);
+      this.qaColorBtns.set(opt.id, b);
+    }
+
+    // Question Field
+    const qLabelRow = document.createElement('div');
+    qLabelRow.className = 'pc-qa-field-head';
+    const qLabel = document.createElement('span');
+    qLabel.className = 'pc-qa-field-label';
+    qLabel.textContent = '我的疑问（Q）';
+    qLabelRow.appendChild(qLabel);
+
+    this.qaQuestionInputEl = document.createElement('textarea');
+    this.qaQuestionInputEl.className = 'pc-note-pop-input pc-qa-q-input';
+    this.qaQuestionInputEl.rows = 2;
+    this.qaQuestionInputEl.placeholder = '写下看不懂的地方或问题…（可自己写解答，或点下方让 AI 实时解答）';
+    this.qaQuestionInputEl.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        this.saveQaFromPopover();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.hideQaPopover();
+      }
+    });
+
+    // Answer Field + Ask AI button
+    const aLabelRow = document.createElement('div');
+    aLabelRow.className = 'pc-qa-field-head';
+    const aLabel = document.createElement('span');
+    aLabel.className = 'pc-qa-field-label';
+    aLabel.textContent = '解答（A）';
+
+    this.qaAskAiBtn = document.createElement('button');
+    this.qaAskAiBtn.type = 'button';
+    this.qaAskAiBtn.className = 'pc-qa-ai-btn';
+    this.qaAskAiBtn.innerHTML = `${ICON_SPARKLE}<span>AI 实时解答</span>`;
+    this.qaAskAiBtn.addEventListener('click', () => this.handleQaAiTrigger());
+    aLabelRow.append(aLabel, this.qaAskAiBtn);
+
+    this.qaAnswerInputEl = document.createElement('textarea');
+    this.qaAnswerInputEl.className = 'pc-note-pop-input pc-qa-a-input';
+    this.qaAnswerInputEl.rows = 3;
+    this.qaAnswerInputEl.placeholder = '自己写下解答，或点击右上角「AI 实时解答」（支持 **加粗**、`代码`、$公式$）';
+    this.qaAnswerInputEl.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        this.saveQaFromPopover();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.hideQaPopover();
+      }
+    });
+
+    // Config hint banner (shown when API key not set)
+    this.qaConfigHintEl = document.createElement('div');
+    this.qaConfigHintEl.className = 'pc-qa-config-hint';
+    const hintText = document.createElement('span');
+    hintText.textContent = '尚未配置 AI 接口（支持 DeepSeek / OpenAI / Ollama）';
+    const hintBtn = document.createElement('button');
+    hintBtn.type = 'button';
+    hintBtn.className = 'pc-qa-config-link';
+    hintBtn.textContent = '去配置';
+    hintBtn.addEventListener('click', () => this.plugin?.openPluginSettings?.());
+    this.qaConfigHintEl.append(hintText, hintBtn);
+
+    // Multi-turn AI follow-up section (auto-expands after first AI response)
+    this.qaThreadWrapEl = document.createElement('div');
+    this.qaThreadWrapEl.className = 'pc-qa-thread-wrap';
+    this.qaThreadEl = document.createElement('div');
+    this.qaThreadEl.className = 'pc-qa-thread';
+
+    const followRow = document.createElement('div');
+    followRow.className = 'pc-qa-followup-row';
+    this.qaFollowInputEl = document.createElement('input');
+    this.qaFollowInputEl.type = 'text';
+    this.qaFollowInputEl.className = 'pc-qa-followup-input';
+    this.qaFollowInputEl.placeholder = '继续追问（如：能举个具体例子吗？）';
+    this.qaFollowInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.sendQaFollowUp();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.hideQaPopover();
+      }
+    });
+    this.qaFollowSendBtn = document.createElement('button');
+    this.qaFollowSendBtn.type = 'button';
+    this.qaFollowSendBtn.className = 'pc-qa-send-btn';
+    this.qaFollowSendBtn.title = '发送追问';
+    this.qaFollowSendBtn.innerHTML = ICON_SEND;
+    this.qaFollowSendBtn.addEventListener('click', () => this.sendQaFollowUp());
+    followRow.append(this.qaFollowInputEl, this.qaFollowSendBtn);
+    this.qaThreadWrapEl.append(this.qaThreadEl, followRow);
+
+    // Footer
+    const qaFooter = document.createElement('div');
+    qaFooter.className = 'pc-note-pop-footer';
+    this.qaDelBtn = document.createElement('button');
+    this.qaDelBtn.type = 'button';
+    this.qaDelBtn.className = 'pc-note-btn is-danger';
+    this.qaDelBtn.textContent = '删除疑问';
+    this.qaDelBtn.addEventListener('click', () => this.deleteQaOnly());
+
+    const qaFooterRight = document.createElement('div');
+    qaFooterRight.className = 'pc-note-pop-actions';
+    const qaCancelBtn = document.createElement('button');
+    qaCancelBtn.type = 'button';
+    qaCancelBtn.className = 'pc-note-btn';
+    qaCancelBtn.textContent = '取消';
+    qaCancelBtn.addEventListener('click', () => this.hideQaPopover());
+
+    this.qaSaveBtn = document.createElement('button');
+    this.qaSaveBtn.type = 'button';
+    this.qaSaveBtn.className = 'pc-note-btn is-primary';
+    this.qaSaveBtn.textContent = '保存疑问';
+    this.qaSaveBtn.addEventListener('click', () => this.saveQaFromPopover());
+    qaFooterRight.append(qaCancelBtn, this.qaSaveBtn);
+    qaFooter.append(this.qaDelBtn, qaFooterRight);
+
+    this.qaPopEl.append(
+      qaHead,
+      this.qaColorRowEl,
+      qLabelRow,
+      this.qaQuestionInputEl,
+      aLabelRow,
+      this.qaAnswerInputEl,
+      this.qaConfigHintEl,
+      this.qaThreadWrapEl,
+      qaFooter
+    );
+    document.body.appendChild(this.qaPopEl);
+
+    // 2B. Lightweight Hover Preview Card for existing notes & Q&A (hover to read, click to edit)
     this.hoverCardEl = document.createElement('div');
     this.hoverCardEl.className = 'pc-note-hover-card pc-annot-ui';
     this.hoverCardEl.addEventListener('pointerenter', () => {
@@ -647,24 +863,28 @@ class ReadingAnnotatorController {
     hcLeft.className = 'pc-hover-card-label';
     this.hoverDotEl = document.createElement('span');
     this.hoverDotEl.className = 'pc-hover-card-dot';
-    const hcTag = document.createElement('span');
-    hcTag.textContent = '批注';
-    hcLeft.append(this.hoverDotEl, hcTag);
+    this.hoverTagEl = document.createElement('span');
+    this.hoverTagEl.textContent = '批注';
+    hcLeft.append(this.hoverDotEl, this.hoverTagEl);
 
-    const hcEditBtn = document.createElement('button');
-    hcEditBtn.type = 'button';
-    hcEditBtn.className = 'pc-hover-edit-btn';
-    hcEditBtn.innerHTML = `${ICON_EDIT}<span>编辑</span>`;
-    hcEditBtn.addEventListener('click', (e) => {
+    this.hoverEditBtn = document.createElement('button');
+    this.hoverEditBtn.type = 'button';
+    this.hoverEditBtn.className = 'pc-hover-edit-btn';
+    this.hoverEditBtn.innerHTML = `${ICON_EDIT}<span>编辑</span>`;
+    this.hoverEditBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       const targetMark = this.hoverMarkEl;
       this.hideHoverCard();
       if (targetMark?.isConnected) {
-        this.openEditorForMarkEl(targetMark);
+        if (targetMark.hasAttribute('data-q')) {
+          this.openQaEditorForMarkEl(targetMark);
+        } else {
+          this.openEditorForMarkEl(targetMark);
+        }
       }
     });
-    hcHead.append(hcLeft, hcEditBtn);
+    hcHead.append(hcLeft, this.hoverEditBtn);
 
     this.hoverBodyEl = document.createElement('div');
     this.hoverBodyEl.className = 'pc-hover-card-body';
@@ -672,31 +892,51 @@ class ReadingAnnotatorController {
     this.hoverCardEl.append(hcHead, this.hoverBodyEl);
     document.body.appendChild(this.hoverCardEl);
 
-    // 3. Per-Note Annotations Summary Drawer
+    // 3. Per-Note Annotations Summary + AI Companion Drawer
     this.summaryEl = document.createElement('div');
     this.summaryEl.className = 'pc-summary-drawer pc-annot-ui';
     this.summaryEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     const sumHead = document.createElement('div');
     sumHead.className = 'pc-summary-header';
-    const sumTitleWrap = document.createElement('div');
-    sumTitleWrap.className = 'pc-summary-title-wrap';
-    this.summaryTitleEl = document.createElement('span');
-    this.summaryTitleEl.className = 'pc-summary-title';
-    this.summaryTitleEl.textContent = '本篇标注';
+
+    // Segmented Tab Switcher: Annotations | AI Companion
+    const segWrap = document.createElement('div');
+    segWrap.className = 'pc-summary-tabs';
+    this.tabListBtn = document.createElement('button');
+    this.tabListBtn.type = 'button';
+    this.tabListBtn.className = 'pc-summary-tab is-active';
+    const tabListLabel = document.createElement('span');
+    tabListLabel.textContent = '标注';
     this.summaryCountEl = document.createElement('span');
     this.summaryCountEl.className = 'pc-summary-count';
     this.summaryCountEl.textContent = '0';
-    sumTitleWrap.append(this.summaryTitleEl, this.summaryCountEl);
+    this.tabListBtn.append(tabListLabel, this.summaryCountEl);
+    this.tabListBtn.addEventListener('click', () => this.switchSummaryTab('list'));
+
+    this.tabAiBtn = document.createElement('button');
+    this.tabAiBtn.type = 'button';
+    this.tabAiBtn.className = 'pc-summary-tab';
+    this.tabAiBtn.innerHTML = `${ICON_SPARKLE}<span>AI 伴读</span>`;
+    this.tabAiBtn.addEventListener('click', () => this.switchSummaryTab('ai'));
+    segWrap.append(this.tabListBtn, this.tabAiBtn);
 
     const sumHeadActs = document.createElement('div');
     sumHeadActs.className = 'pc-summary-head-actions';
     this.summaryExportBtn = document.createElement('button');
     this.summaryExportBtn.type = 'button';
     this.summaryExportBtn.className = 'pc-summary-export-btn';
-    this.summaryExportBtn.title = '复制本篇全部高亮与批注（Markdown 格式）';
+    this.summaryExportBtn.title = '复制本篇全部高亮、批注与疑问（Markdown 格式）';
     this.summaryExportBtn.textContent = '复制摘录';
     this.summaryExportBtn.addEventListener('click', () => this.exportSummaryToClipboard());
+
+    this.docAiClearBtn = document.createElement('button');
+    this.docAiClearBtn.type = 'button';
+    this.docAiClearBtn.className = 'pc-summary-export-btn';
+    this.docAiClearBtn.title = '清空当前笔记的 AI 对话';
+    this.docAiClearBtn.textContent = '清空';
+    this.docAiClearBtn.style.display = 'none';
+    this.docAiClearBtn.addEventListener('click', () => this.clearDocAiChat());
 
     const sumClose = document.createElement('button');
     sumClose.type = 'button';
@@ -704,8 +944,12 @@ class ReadingAnnotatorController {
     sumClose.title = '关闭';
     sumClose.innerHTML = ICON_CLOSE;
     sumClose.addEventListener('click', () => this.closeSummaryDrawer());
-    sumHeadActs.append(this.summaryExportBtn, sumClose);
-    sumHead.append(sumTitleWrap, sumHeadActs);
+    sumHeadActs.append(this.summaryExportBtn, this.docAiClearBtn, sumClose);
+    sumHead.append(segWrap, sumHeadActs);
+
+    // Tab 1: Annotations & Q&A List Pane
+    this.summaryListPaneEl = document.createElement('div');
+    this.summaryListPaneEl.className = 'pc-summary-pane is-active';
 
     this.summaryFilterEl = document.createElement('div');
     this.summaryFilterEl.className = 'pc-summary-filters';
@@ -713,8 +957,39 @@ class ReadingAnnotatorController {
 
     this.summaryListEl = document.createElement('div');
     this.summaryListEl.className = 'pc-summary-list';
+    this.summaryListPaneEl.append(this.summaryFilterEl, this.summaryListEl);
 
-    this.summaryEl.append(sumHead, this.summaryFilterEl, this.summaryListEl);
+    // Tab 2: Whole-Note AI Companion Pane
+    this.summaryAiPaneEl = document.createElement('div');
+    this.summaryAiPaneEl.className = 'pc-summary-pane pc-ai-pane';
+
+    this.docAiMessagesEl = document.createElement('div');
+    this.docAiMessagesEl.className = 'pc-ai-messages';
+
+    const docAiComposer = document.createElement('div');
+    docAiComposer.className = 'pc-ai-composer';
+    this.docAiInputEl = document.createElement('textarea');
+    this.docAiInputEl.className = 'pc-ai-input';
+    this.docAiInputEl.rows = 2;
+    this.docAiInputEl.placeholder = '针对整篇笔记提问…（Enter 发送，Shift+Enter 换行）';
+    this.docAiInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.sendDocAiMessage();
+      }
+    });
+
+    this.docAiSendBtn = document.createElement('button');
+    this.docAiSendBtn.type = 'button';
+    this.docAiSendBtn.className = 'pc-qa-send-btn pc-ai-send-btn';
+    this.docAiSendBtn.title = '发送';
+    this.docAiSendBtn.innerHTML = ICON_SEND;
+    this.docAiSendBtn.addEventListener('click', () => this.handleDocAiSendClick());
+
+    docAiComposer.append(this.docAiInputEl, this.docAiSendBtn);
+    this.summaryAiPaneEl.append(this.docAiMessagesEl, docAiComposer);
+
+    this.summaryEl.append(sumHead, this.summaryListPaneEl, this.summaryAiPaneEl);
     document.body.appendChild(this.summaryEl);
   }
 
@@ -762,6 +1037,7 @@ class ReadingAnnotatorController {
     this.summaryFilterEl.append(
       makeChip('all', '全部', null),
       makeChip('notes', '批注', null),
+      makeChip('qa', '疑问', null),
       ...HL_COLORS.map((c) => makeChip(c.id, c.label, c.dot))
     );
   }
@@ -777,6 +1053,7 @@ class ReadingAnnotatorController {
       if (e.key === 'Escape') {
         this.hideToolbar();
         this.hideNotePopover();
+        this.hideQaPopover();
         if (this.summaryOpen) this.closeSummaryDrawer();
         return;
       }
@@ -791,7 +1068,8 @@ class ReadingAnnotatorController {
       if (e.target instanceof Element && e.target.closest('.apple-top-annot-btn')) return;
       this.hideToolbar();
       this.hideNotePopover();
-      if (this.summaryOpen) this.closeSummaryDrawer();
+      if (!this.qaAbortCtrl) this.hideQaPopover();
+      if (this.summaryOpen && !this.docAiAbortCtrl) this.closeSummaryDrawer();
     };
 
     this.onClickDoc = (e) => {
@@ -828,8 +1106,11 @@ class ReadingAnnotatorController {
       const curColor = markEl.tagName === 'U' ? 'underline' : detectColorFromMarkEl(markEl);
       this.showToolbarAt(rect, false, curColor, true);
 
+      const qText = markEl.getAttribute('data-q');
       const noteText = markEl.getAttribute('data-note');
-      if (noteText && noteText.trim()) {
+      if (qText && qText.trim()) {
+        this.openQaEditor();
+      } else if (noteText && noteText.trim()) {
         this.openNoteEditor(unescapeHtmlAttr(noteText));
       }
     };
@@ -843,9 +1124,11 @@ class ReadingAnnotatorController {
 
     this.onPointerOverDoc = (e) => {
       if (!(e.target instanceof Element)) return;
-      const markEl = e.target.closest('.markdown-preview-view mark.pc-has-note[data-note]');
+      const markEl = e.target.closest(
+        '.markdown-preview-view mark.pc-has-note[data-note], .markdown-preview-view mark.pc-has-qa[data-q]'
+      );
       if (!markEl) return;
-      if (this.notePopEl.classList.contains('is-visible')) return;
+      if (this.notePopEl.classList.contains('is-visible') || this.qaPopEl.classList.contains('is-visible')) return;
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
 
@@ -853,7 +1136,11 @@ class ReadingAnnotatorController {
       if (this.hoverMarkEl === markEl && this.hoverCardEl.classList.contains('is-visible')) return;
       clearTimeout(this.hoverShowTimer);
       this.hoverShowTimer = setTimeout(() => {
-        if (markEl.isConnected && !this.notePopEl.classList.contains('is-visible')) {
+        if (
+          markEl.isConnected &&
+          !this.notePopEl.classList.contains('is-visible') &&
+          !this.qaPopEl.classList.contains('is-visible')
+        ) {
           this.showHoverCardForMark(markEl);
         }
       }, 150);
@@ -861,7 +1148,9 @@ class ReadingAnnotatorController {
 
     this.onPointerOutDoc = (e) => {
       if (!(e.target instanceof Element)) return;
-      const fromMark = e.target.closest('.markdown-preview-view mark.pc-has-note[data-note]');
+      const fromMark = e.target.closest(
+        '.markdown-preview-view mark.pc-has-note[data-note], .markdown-preview-view mark.pc-has-qa[data-q]'
+      );
       if (!fromMark) return;
       const rel = e.relatedTarget instanceof Element ? e.relatedTarget : null;
       if (rel && (fromMark.contains(rel) || this.hoverCardEl.contains(rel))) return;
@@ -883,7 +1172,7 @@ class ReadingAnnotatorController {
         (active.tagName === 'INPUT' ||
           active.tagName === 'TEXTAREA' ||
           active.isContentEditable ||
-          active.closest('.cm-editor, .pc-note-popover'))
+          active.closest('.cm-editor, .pc-note-popover, .pc-qa-popover, .pc-summary-drawer'))
       ) {
         return;
       }
@@ -918,22 +1207,72 @@ class ReadingAnnotatorController {
     }
   }
 
+  setEditingQaColor(colorId) {
+    this.editingQaColor = colorId || 'none';
+    for (const [id, btn] of this.qaColorBtns.entries()) {
+      btn.classList.toggle('is-active', id === this.editingQaColor);
+    }
+  }
+
   showHoverCardForMark(markEl) {
+    const rawQ = unescapeHtmlAttr(markEl.getAttribute('data-q') || '').trim();
+    const rawA = unescapeHtmlAttr(markEl.getAttribute('data-a') || '').trim();
     const rawNote = unescapeHtmlAttr(markEl.getAttribute('data-note') || '').trim();
-    if (!rawNote) return;
+    if (!rawQ && !rawA && !rawNote) return;
 
     this.hoverMarkEl = markEl;
-    const color = detectColorFromMarkEl(markEl);
-    const colorObj = HL_COLORS.find((c) => c.id === color);
-    this.hoverDotEl.style.backgroundColor = colorObj ? colorObj.dot : 'var(--gpt-rail-dot, #d97757)';
+    const isQa = Boolean(rawQ || rawA);
 
-    renderNoteRichText(this.hoverBodyEl, rawNote, this.mathApi);
+    if (isQa) {
+      const solved = Boolean(rawA);
+      this.hoverDotEl.style.backgroundColor = solved ? '#2ea06b' : '#2b8a9c';
+      this.hoverTagEl.textContent = solved ? '疑问 · 已解答' : '疑问 · 待解答';
+      this.hoverEditBtn.innerHTML = `${ICON_EDIT}<span>追问 / 编辑</span>`;
+
+      this.hoverBodyEl.replaceChildren();
+      if (rawQ) {
+        const qBox = document.createElement('div');
+        qBox.className = 'pc-hover-qa-q';
+        const qTag = document.createElement('span');
+        qTag.className = 'pc-hover-qa-tag is-q';
+        qTag.textContent = 'Q';
+        const qVal = document.createElement('div');
+        qVal.className = 'pc-hover-qa-text';
+        renderNoteRichText(qVal, rawQ, this.mathApi);
+        qBox.append(qTag, qVal);
+        this.hoverBodyEl.appendChild(qBox);
+      }
+      if (rawA) {
+        const aBox = document.createElement('div');
+        aBox.className = 'pc-hover-qa-a';
+        const aTag = document.createElement('span');
+        aTag.className = 'pc-hover-qa-tag is-a';
+        aTag.textContent = 'A';
+        const aVal = document.createElement('div');
+        aVal.className = 'pc-hover-qa-text';
+        renderNoteRichText(aVal, rawA, this.mathApi);
+        aBox.append(aTag, aVal);
+        this.hoverBodyEl.appendChild(aBox);
+      } else {
+        const emptyA = document.createElement('div');
+        emptyA.className = 'pc-hover-qa-empty';
+        emptyA.textContent = '暂未填写解答，点击可手写或让 AI 实时解答';
+        this.hoverBodyEl.appendChild(emptyA);
+      }
+    } else {
+      const color = detectColorFromMarkEl(markEl);
+      const colorObj = HL_COLORS.find((c) => c.id === color);
+      this.hoverDotEl.style.backgroundColor = colorObj ? colorObj.dot : 'var(--gpt-rail-dot, #d97757)';
+      this.hoverTagEl.textContent = '批注';
+      this.hoverEditBtn.innerHTML = `${ICON_EDIT}<span>编辑</span>`;
+      renderNoteRichText(this.hoverBodyEl, rawNote, this.mathApi);
+    }
 
     this.hoverCardEl.classList.add('is-visible');
     const rect = markEl.getBoundingClientRect();
     const cRect = this.hoverCardEl.getBoundingClientRect();
-    const w = cRect.width || 270;
-    const h = cRect.height || 86;
+    const w = cRect.width || 290;
+    const h = cRect.height || 96;
 
     let left = rect.left + rect.width / 2 - w / 2;
     left = Math.max(12, Math.min(window.innerWidth - w - 12, left));
@@ -1138,6 +1477,8 @@ class ReadingAnnotatorController {
         if (seen === occIdx) {
           const attrs = match[1] || '';
           const noteMatch = attrs.match(/data-note="([^"]*)"/);
+          const qMatch = attrs.match(/data-q="([^"]*)"/);
+          const aMatch = attrs.match(/data-a="([^"]*)"/);
           const clsMatch = attrs.match(/class="([^"]*)"/);
           return {
             start: match.index,
@@ -1145,7 +1486,9 @@ class ReadingAnnotatorController {
             inner,
             type: match[2] !== undefined ? 'mark' : match[3] !== undefined ? 'underline' : 'eq',
             color: match[2] !== undefined ? detectColorFromClassStr(clsMatch?.[1] || '') : match[3] !== undefined ? 'underline' : 'yellow',
-            note: noteMatch ? unescapeHtmlAttr(noteMatch[1]) : ''
+            note: noteMatch ? unescapeHtmlAttr(noteMatch[1]) : '',
+            question: qMatch ? unescapeHtmlAttr(qMatch[1]) : '',
+            answer: aMatch ? unescapeHtmlAttr(aMatch[1]) : ''
           };
         }
         seen++;
@@ -1338,7 +1681,7 @@ class ReadingAnnotatorController {
       if (ctx.existingMarkEl) {
         const found = this.findExistingMarkInBlock(blockSrc, ctx.section.el, ctx.existingMarkEl);
         if (found) {
-          const replacement = buildMarkTag(found.inner, colorId, found.note);
+          const replacement = buildMarkTag(found.inner, colorId, found.note, found.question, found.answer);
           return blockSrc.slice(0, found.start) + replacement + blockSrc.slice(found.end);
         }
       }
@@ -1355,6 +1698,7 @@ class ReadingAnnotatorController {
       window.getSelection()?.removeAllRanges();
       this.hideToolbar();
       this.hideNotePopover();
+      this.hideQaPopover();
     }
   }
 
@@ -1461,10 +1805,10 @@ class ReadingAnnotatorController {
       if (ctx.existingMarkEl) {
         const found = this.findExistingMarkInBlock(blockSrc, ctx.section.el, ctx.existingMarkEl);
         if (found) {
-          if (!noteText && chosenColor === 'none') {
+          if (!noteText && !found.question && !found.answer && chosenColor === 'none') {
             return blockSrc.slice(0, found.start) + found.inner + blockSrc.slice(found.end);
           }
-          const replacement = buildMarkTag(found.inner, chosenColor, noteText);
+          const replacement = buildMarkTag(found.inner, chosenColor, noteText, found.question, found.answer);
           return blockSrc.slice(0, found.start) + replacement + blockSrc.slice(found.end);
         }
       }
@@ -1491,34 +1835,659 @@ class ReadingAnnotatorController {
     const ok = await this.mutateActiveSection((blockSrc, ctx) => {
       const found = this.findExistingMarkInBlock(blockSrc, ctx.section.el, ctx.existingMarkEl);
       if (!found) return blockSrc;
-      if (found.color === 'none') {
+      if (found.color === 'none' && !found.question && !found.answer) {
         return blockSrc.slice(0, found.start) + found.inner + blockSrc.slice(found.end);
       }
-      const replacement = buildMarkTag(found.inner, found.color, '');
+      const replacement = buildMarkTag(found.inner, found.color, '', found.question, found.answer);
       return blockSrc.slice(0, found.start) + replacement + blockSrc.slice(found.end);
     });
     if (ok) this.hideNotePopover();
   }
 
   /* ========================================================================
-     Per-Note Annotation Summary Drawer
+     Q&A Doubt + Manual Answer + Live AI Multi-Turn Popover
+     ======================================================================== */
+  openQaEditorForMarkEl(markEl) {
+    const view = this.getActiveReadingViewForNode(markEl);
+    if (!view || !view.file) return;
+    const section = this.findSectionForNode(view, markEl);
+    if (!section) return;
+
+    const rect = markEl.getBoundingClientRect();
+    this.activeSelectionCtx = {
+      view,
+      file: view.file,
+      section,
+      selectedText: normalizeWs(markEl.textContent || '').trim(),
+      prefix: '',
+      suffix: '',
+      rect,
+      existingMarkEl: markEl,
+      copyOnly: false
+    };
+    this.openQaEditor();
+  }
+
+  openQaEditor() {
+    const ctx = this.activeSelectionCtx;
+    if (!ctx || ctx.copyOnly) return;
+
+    this.hideHoverCard();
+    this.hideNotePopover();
+    this.abortQaStream();
+
+    this.editingQaCtx = Object.assign({}, ctx);
+    this.qaChatHistory = [];
+    this.qaThreadEl.replaceChildren();
+    this.qaThreadWrapEl.classList.remove('is-open');
+    this.qaFollowInputEl.value = '';
+
+    const quote = ctx.selectedText.length > 36 ? ctx.selectedText.slice(0, 36) + '…' : ctx.selectedText;
+    this.qaQuoteEl.textContent = `“${quote}”`;
+
+    const initColor = ctx.existingMarkEl
+      ? ctx.existingMarkEl.tagName === 'U'
+        ? 'none'
+        : detectColorFromMarkEl(ctx.existingMarkEl)
+      : 'none';
+    this.setEditingQaColor(initColor);
+
+    const initQ = ctx.existingMarkEl?.getAttribute('data-q')
+      ? unescapeHtmlAttr(ctx.existingMarkEl.getAttribute('data-q'))
+      : '';
+    const initA = ctx.existingMarkEl?.getAttribute('data-a')
+      ? unescapeHtmlAttr(ctx.existingMarkEl.getAttribute('data-a'))
+      : '';
+
+    this.qaQuestionInputEl.value = initQ;
+    this.qaAnswerInputEl.value = initA;
+    this.qaDelBtn.style.display = initQ || initA ? '' : 'none';
+    this.qaConfigHintEl.classList.toggle('is-visible', !this.plugin?.isAiConfigured?.());
+    this.updateQaAiButtonState(false);
+
+    this.qaPopEl.classList.add('is-visible');
+    this.positionQaPopover(ctx.rect);
+    this.hideToolbar();
+
+    setTimeout(() => {
+      const targetInput = initQ ? this.qaAnswerInputEl : this.qaQuestionInputEl;
+      targetInput.focus();
+      targetInput.setSelectionRange(targetInput.value.length, targetInput.value.length);
+    }, 20);
+  }
+
+  positionQaPopover(rect) {
+    if (!rect || !this.qaPopEl) return;
+    const popRect = this.qaPopEl.getBoundingClientRect();
+    const popW = popRect.width || 388;
+    const popH = popRect.height || 340;
+
+    let left = rect.left + rect.width / 2 - popW / 2;
+    left = Math.max(14, Math.min(window.innerWidth - popW - 14, left));
+    let top = rect.bottom + 12;
+    if (top + popH > window.innerHeight - 16) {
+      top = Math.max(54, rect.top - popH - 12);
+    }
+    if (top + popH > window.innerHeight - 14) {
+      top = Math.max(54, window.innerHeight - popH - 14);
+    }
+
+    this.qaPopEl.style.left = `${Math.round(left)}px`;
+    this.qaPopEl.style.top = `${Math.round(top)}px`;
+  }
+
+  hideQaPopover() {
+    this.abortQaStream();
+    this.qaPopEl?.classList.remove('is-visible');
+    this.editingQaCtx = null;
+  }
+
+  abortQaStream() {
+    if (this.qaAbortCtrl) {
+      try {
+        this.qaAbortCtrl.abort();
+      } catch (_) {}
+      this.qaAbortCtrl = null;
+      this.updateQaAiButtonState(false);
+    }
+  }
+
+  updateQaAiButtonState(isStreaming) {
+    if (!this.qaAskAiBtn) return;
+    this.qaAskAiBtn.classList.toggle('is-streaming', Boolean(isStreaming));
+    this.qaAskAiBtn.innerHTML = isStreaming
+      ? `${ICON_STOP}<span>停止生成</span>`
+      : `${ICON_SPARKLE}<span>AI 实时解答</span>`;
+    if (this.qaFollowSendBtn) {
+      this.qaFollowSendBtn.disabled = Boolean(isStreaming);
+    }
+  }
+
+  async extractSectionContext(ctx) {
+    const selected = ctx?.selectedText || '';
+    let para = '';
+    try {
+      if (ctx?.section?.el) {
+        para = normalizeWs(ctx.section.el.textContent || '').trim();
+      }
+      if (!para && ctx?.file) {
+        const raw = await this.app.vault.cachedRead(ctx.file);
+        const lines = raw.split('\n');
+        const ls = typeof ctx.section?.lineStart === 'number' ? ctx.section.lineStart : ctx.section?.start?.line ?? 0;
+        const le = typeof ctx.section?.lineEnd === 'number' ? ctx.section.lineEnd : ctx.section?.end?.line ?? ls;
+        para = lines.slice(Math.max(0, ls - 2), Math.min(lines.length, le + 3)).join('\n');
+      }
+    } catch (_) {}
+    if (para.length > 1400) para = para.slice(0, 1400) + '…';
+    return { selected, para, title: ctx?.file?.basename || '' };
+  }
+
+  async handleQaAiTrigger() {
+    if (this.qaAbortCtrl) {
+      this.abortQaStream();
+      return;
+    }
+    if (!this.plugin?.isAiConfigured?.()) {
+      this.qaConfigHintEl.classList.add('is-visible');
+      this.showToast('请先在插件设置中填写 AI 接口配置');
+      return;
+    }
+    this.qaConfigHintEl.classList.remove('is-visible');
+
+    const ctx = this.editingQaCtx;
+    if (!ctx) return;
+
+    let qText = this.qaQuestionInputEl.value.trim();
+    if (!qText) {
+      qText = `请结合上下文，通俗清晰地解释这段内容的核心含义与关键点。`;
+      this.qaQuestionInputEl.value = '这段内容应该如何理解？';
+    }
+
+    const { selected, para, title } = await this.extractSectionContext(ctx);
+    const sysPrompt =
+      String(this.plugin.settings?.aiSystemPrompt || '').trim() ||
+      '你是一位严谨、清晰、耐心的学习助教。请结合用户提供的笔记原文与上下文，用自然易懂的简体中文解答疑问；涉及数学公式请使用标准 LaTeX（行内 $...$，独立公式 $$...$$）。';
+
+    const userPrompt = [
+      title ? `【笔记标题】${title}` : '',
+      `【选中原文】${selected}`,
+      para && para !== selected ? `【所在段落上下文】${para}` : '',
+      `【我的疑问】${qText}`
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    this.qaChatHistory = [
+      { role: 'system', content: sysPrompt },
+      { role: 'user', content: userPrompt, displayText: qText }
+    ];
+
+    await this.runQaAiStream(true);
+  }
+
+  async sendQaFollowUp() {
+    if (this.qaAbortCtrl) return;
+    const text = this.qaFollowInputEl.value.trim();
+    if (!text) return;
+    if (!this.plugin?.isAiConfigured?.()) {
+      this.qaConfigHintEl.classList.add('is-visible');
+      return;
+    }
+    this.qaFollowInputEl.value = '';
+
+    if (!this.qaChatHistory.length) {
+      this.qaQuestionInputEl.value = this.qaQuestionInputEl.value.trim() || text;
+      await this.handleQaAiTrigger();
+      return;
+    }
+
+    this.qaChatHistory.push({ role: 'user', content: text, displayText: text });
+    await this.runQaAiStream(false);
+  }
+
+  async runQaAiStream(autoFillAnswer) {
+    this.qaThreadWrapEl.classList.add('is-open');
+    const assistantMsg = { role: 'assistant', content: '', streaming: true };
+    this.qaChatHistory.push(assistantMsg);
+    this.renderQaThread();
+    if (this.editingQaCtx?.rect) {
+      requestAnimationFrame(() => this.positionQaPopover(this.editingQaCtx.rect));
+    }
+
+    const apiMessages = this.qaChatHistory
+      .filter((m) => m !== assistantMsg)
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    const ctrl = new AbortController();
+    this.qaAbortCtrl = ctrl;
+    this.updateQaAiButtonState(true);
+
+    const shouldAutoWrite = autoFillAnswer && !this.qaAnswerInputEl.value.trim();
+
+    try {
+      let renderScheduled = false;
+      const full = await this.plugin.streamAiChat(apiMessages, {
+        signal: ctrl.signal,
+        onChunk: (_delta, acc) => {
+          assistantMsg.content = acc;
+          if (shouldAutoWrite) {
+            this.qaAnswerInputEl.value = acc;
+            this.qaAnswerInputEl.scrollTop = this.qaAnswerInputEl.scrollHeight;
+          }
+          if (!renderScheduled) {
+            renderScheduled = true;
+            requestAnimationFrame(() => {
+              renderScheduled = false;
+              this.renderQaThread();
+            });
+          }
+        }
+      });
+      assistantMsg.content = full || assistantMsg.content || '（未返回内容）';
+      if (shouldAutoWrite && full) {
+        this.qaAnswerInputEl.value = full.trim();
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        assistantMsg.content = (assistantMsg.content || '') + '\n（已停止生成）';
+      } else {
+        assistantMsg.error = true;
+        assistantMsg.content = `请求失败：${err?.message || err}`;
+      }
+    } finally {
+      assistantMsg.streaming = false;
+      if (this.qaAbortCtrl === ctrl) {
+        this.qaAbortCtrl = null;
+        this.updateQaAiButtonState(false);
+      }
+      this.renderQaThread();
+      if (this.editingQaCtx?.rect) {
+        requestAnimationFrame(() => this.positionQaPopover(this.editingQaCtx.rect));
+      }
+    }
+  }
+
+  renderQaThread() {
+    if (!this.qaThreadEl) return;
+    this.qaThreadEl.replaceChildren();
+    const visible = this.qaChatHistory.filter((m) => m.role !== 'system');
+    for (const msg of visible) {
+      const item = document.createElement('div');
+      item.className = `pc-qa-msg is-${msg.role}`;
+      if (msg.error) item.classList.add('is-error');
+
+      const body = document.createElement('div');
+      body.className = 'pc-qa-msg-body';
+      if (msg.role === 'user') {
+        body.textContent = msg.displayText || msg.content;
+      } else if (msg.streaming && !msg.content) {
+        body.textContent = '思考中…';
+        body.classList.add('is-thinking');
+      } else {
+        renderNoteRichText(body, msg.content, this.mathApi);
+      }
+      item.appendChild(body);
+
+      if (msg.role === 'assistant' && !msg.streaming && !msg.error && msg.content) {
+        const acts = document.createElement('div');
+        acts.className = 'pc-qa-msg-acts';
+
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button';
+        useBtn.className = 'pc-qa-mini-act';
+        useBtn.textContent = '写入解答';
+        useBtn.addEventListener('click', () => {
+          this.qaAnswerInputEl.value = msg.content.trim();
+          this.showToast('已写入下方解答区');
+        });
+
+        const appendBtn = document.createElement('button');
+        appendBtn.type = 'button';
+        appendBtn.className = 'pc-qa-mini-act';
+        appendBtn.textContent = '追加到解答';
+        appendBtn.addEventListener('click', () => {
+          const cur = this.qaAnswerInputEl.value.trim();
+          this.qaAnswerInputEl.value = cur ? `${cur}\n\n${msg.content.trim()}` : msg.content.trim();
+          this.showToast('已追加到解答区');
+        });
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'pc-qa-mini-act';
+        copyBtn.textContent = '复制';
+        copyBtn.addEventListener('click', () => {
+          navigator.clipboard?.writeText?.(msg.content).catch(() => {});
+          this.showToast('已复制回答');
+        });
+
+        acts.append(useBtn, appendBtn, copyBtn);
+        item.appendChild(acts);
+      }
+      this.qaThreadEl.appendChild(item);
+    }
+    this.qaThreadEl.scrollTop = this.qaThreadEl.scrollHeight;
+  }
+
+  async saveQaFromPopover() {
+    const qText = this.qaQuestionInputEl.value.trim();
+    const aText = this.qaAnswerInputEl.value.trim();
+    if (!this.editingQaCtx) return;
+
+    const chosenColor = this.editingQaColor || 'none';
+    this.activeSelectionCtx = this.editingQaCtx;
+    const ok = await this.mutateActiveSection((blockSrc, ctx) => {
+      if (ctx.existingMarkEl) {
+        const found = this.findExistingMarkInBlock(blockSrc, ctx.section.el, ctx.existingMarkEl);
+        if (found) {
+          if (!qText && !aText && !found.note && chosenColor === 'none') {
+            return blockSrc.slice(0, found.start) + found.inner + blockSrc.slice(found.end);
+          }
+          const replacement = buildMarkTag(found.inner, chosenColor, found.note, qText, aText);
+          return blockSrc.slice(0, found.start) + replacement + blockSrc.slice(found.end);
+        }
+      }
+      if (!qText && !aText && chosenColor === 'none') return blockSrc;
+      const span = findSelectionSpanInBlock(blockSrc, ctx.selectedText, ctx.prefix, ctx.suffix);
+      if (!span) return blockSrc;
+      const rawInner = blockSrc.slice(span.srcStart, span.srcEnd);
+      const replacement = buildMarkTag(rawInner, chosenColor, '', qText, aText);
+      return blockSrc.slice(0, span.srcStart) + replacement + blockSrc.slice(span.srcEnd);
+    });
+
+    if (ok) {
+      window.getSelection()?.removeAllRanges();
+      this.hideQaPopover();
+      this.showToast(aText ? '已保存疑问与解答' : '已记下疑问');
+    }
+  }
+
+  async deleteQaOnly() {
+    if (!this.editingQaCtx?.existingMarkEl) {
+      this.hideQaPopover();
+      return;
+    }
+    this.activeSelectionCtx = this.editingQaCtx;
+    const ok = await this.mutateActiveSection((blockSrc, ctx) => {
+      const found = this.findExistingMarkInBlock(blockSrc, ctx.section.el, ctx.existingMarkEl);
+      if (!found) return blockSrc;
+      if (found.color === 'none' && !found.note) {
+        return blockSrc.slice(0, found.start) + found.inner + blockSrc.slice(found.end);
+      }
+      const replacement = buildMarkTag(found.inner, found.color, found.note, '', '');
+      return blockSrc.slice(0, found.start) + replacement + blockSrc.slice(found.end);
+    });
+    if (ok) {
+      this.hideQaPopover();
+      this.showToast('已删除疑问');
+    }
+  }
+
+  /* ========================================================================
+     Per-Note Annotation Summary + Whole-Note AI Companion Drawer
      ======================================================================== */
   toggleSummaryDrawer() {
     if (this.summaryOpen) this.closeSummaryDrawer();
     else this.openSummaryDrawer();
   }
 
-  async openSummaryDrawer() {
+  async openSummaryDrawer(tab = null) {
     this.hideToolbar();
     this.hideNotePopover();
+    this.hideQaPopover();
     this.summaryOpen = true;
     this.summaryEl.classList.add('is-open');
+    if (tab === 'ai' || tab === 'list') {
+      this.summaryTab = tab;
+    }
+    this.syncSummaryTabUI();
     await this.renderSummaryList();
+    if (this.summaryTab === 'ai') {
+      this.renderDocAiMessages();
+      setTimeout(() => this.docAiInputEl?.focus(), 40);
+    }
+  }
+
+  openAiCompanion() {
+    return this.openSummaryDrawer('ai');
+  }
+
+  switchSummaryTab(tab) {
+    this.summaryTab = tab === 'ai' ? 'ai' : 'list';
+    this.syncSummaryTabUI();
+    if (this.summaryTab === 'ai') {
+      this.renderDocAiMessages();
+      setTimeout(() => this.docAiInputEl?.focus(), 30);
+    } else {
+      this.renderSummaryList();
+    }
+  }
+
+  syncSummaryTabUI() {
+    const isAi = this.summaryTab === 'ai';
+    this.tabListBtn?.classList.toggle('is-active', !isAi);
+    this.tabAiBtn?.classList.toggle('is-active', isAi);
+    this.summaryListPaneEl?.classList.toggle('is-active', !isAi);
+    this.summaryAiPaneEl?.classList.toggle('is-active', isAi);
+    if (this.summaryExportBtn) this.summaryExportBtn.style.display = isAi ? 'none' : '';
+    if (this.docAiClearBtn) this.docAiClearBtn.style.display = isAi ? '' : 'none';
   }
 
   closeSummaryDrawer() {
     this.summaryOpen = false;
     this.summaryEl.classList.remove('is-open');
+  }
+
+  getDocChatHistoryForActiveFile() {
+    const file = this.getActiveMainMarkdownView()?.file;
+    if (!file) return { file: null, history: [] };
+    let hist = this.docChatHistories.get(file.path);
+    if (!hist) {
+      hist = [];
+      this.docChatHistories.set(file.path, hist);
+    }
+    return { file, history: hist };
+  }
+
+  clearDocAiChat() {
+    this.abortDocAiStream();
+    const { file } = this.getDocChatHistoryForActiveFile();
+    if (file) this.docChatHistories.set(file.path, []);
+    this.renderDocAiMessages();
+  }
+
+  abortDocAiStream() {
+    if (this.docAiAbortCtrl) {
+      try {
+        this.docAiAbortCtrl.abort();
+      } catch (_) {}
+      this.docAiAbortCtrl = null;
+      this.updateDocAiSendBtnState(false);
+    }
+  }
+
+  updateDocAiSendBtnState(isStreaming) {
+    if (!this.docAiSendBtn) return;
+    this.docAiSendBtn.classList.toggle('is-streaming', Boolean(isStreaming));
+    this.docAiSendBtn.title = isStreaming ? '停止生成' : '发送';
+    this.docAiSendBtn.innerHTML = isStreaming ? ICON_STOP : ICON_SEND;
+  }
+
+  handleDocAiSendClick() {
+    if (this.docAiAbortCtrl) {
+      this.abortDocAiStream();
+      return;
+    }
+    this.sendDocAiMessage();
+  }
+
+  renderDocAiMessages() {
+    if (!this.docAiMessagesEl) return;
+    this.docAiMessagesEl.replaceChildren();
+    const { file, history } = this.getDocChatHistoryForActiveFile();
+
+    if (!file) {
+      const empty = document.createElement('div');
+      empty.className = 'pc-summary-empty';
+      empty.textContent = '请先打开一篇笔记，即可基于整篇内容实时问答';
+      this.docAiMessagesEl.appendChild(empty);
+      return;
+    }
+
+    if (!this.plugin?.isAiConfigured?.()) {
+      const cfgBox = document.createElement('div');
+      cfgBox.className = 'pc-ai-setup-card';
+      cfgBox.innerHTML = `<div class="pc-ai-setup-title">尚未配置 AI 接口</div><div class="pc-ai-setup-desc">支持 DeepSeek、OpenAI、硅基流动、中转站或本地 Ollama，配置一次即可在划词疑问与整篇伴读中使用。</div>`;
+      const cfgBtn = document.createElement('button');
+      cfgBtn.type = 'button';
+      cfgBtn.className = 'pc-note-btn is-primary';
+      cfgBtn.textContent = '打开插件设置去配置';
+      cfgBtn.addEventListener('click', () => this.plugin?.openPluginSettings?.());
+      cfgBox.appendChild(cfgBtn);
+      this.docAiMessagesEl.appendChild(cfgBox);
+      return;
+    }
+
+    if (!history.length) {
+      const welcome = document.createElement('div');
+      welcome.className = 'pc-ai-welcome';
+      const title = document.createElement('div');
+      title.className = 'pc-ai-welcome-title';
+      title.textContent = `针对《${file.basename}》随时提问`;
+      const sub = document.createElement('div');
+      sub.className = 'pc-ai-welcome-sub';
+      sub.textContent = '会自动携带当前笔记正文与你标记的重点/疑问作为上下文';
+
+      const chips = document.createElement('div');
+      chips.className = 'pc-ai-quick-chips';
+      const presets = [
+        '总结这篇笔记的核心脉络与关键结论',
+        '梳理这篇笔记最容易混淆或考到的易错点',
+        '结合本篇内容（尤其是我的标注和疑问）出 3 道自测题并附解析'
+      ];
+      for (const p of presets) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pc-ai-quick-chip';
+        b.textContent = p;
+        b.addEventListener('click', () => this.sendDocAiMessage(p));
+        chips.appendChild(b);
+      }
+      welcome.append(title, sub, chips);
+      this.docAiMessagesEl.appendChild(welcome);
+      return;
+    }
+
+    for (const msg of history) {
+      const item = document.createElement('div');
+      item.className = `pc-qa-msg is-${msg.role}`;
+      if (msg.error) item.classList.add('is-error');
+
+      const body = document.createElement('div');
+      body.className = 'pc-qa-msg-body';
+      if (msg.role === 'user') {
+        body.textContent = msg.content;
+      } else if (msg.streaming && !msg.content) {
+        body.textContent = '思考中…';
+        body.classList.add('is-thinking');
+      } else {
+        renderNoteRichText(body, msg.content, this.mathApi);
+      }
+      item.appendChild(body);
+
+      if (msg.role === 'assistant' && !msg.streaming && !msg.error && msg.content) {
+        const acts = document.createElement('div');
+        acts.className = 'pc-qa-msg-acts';
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'pc-qa-mini-act';
+        copyBtn.textContent = '复制回答';
+        copyBtn.addEventListener('click', () => {
+          navigator.clipboard?.writeText?.(msg.content).catch(() => {});
+          this.showToast('已复制回答');
+        });
+        acts.appendChild(copyBtn);
+        item.appendChild(acts);
+      }
+      this.docAiMessagesEl.appendChild(item);
+    }
+    this.docAiMessagesEl.scrollTop = this.docAiMessagesEl.scrollHeight;
+  }
+
+  async sendDocAiMessage(presetText = null) {
+    if (this.docAiAbortCtrl) return;
+    const text = (presetText !== null ? presetText : this.docAiInputEl.value).trim();
+    if (!text) return;
+    if (!this.plugin?.isAiConfigured?.()) {
+      this.renderDocAiMessages();
+      this.showToast('请先配置 AI 接口');
+      return;
+    }
+
+    const { file, history } = this.getDocChatHistoryForActiveFile();
+    if (!file) return;
+    if (presetText === null) this.docAiInputEl.value = '';
+
+    // Build compact note context (strip huge inline chatgpt-card JSON blocks)
+    let rawNote = '';
+    try {
+      rawNote = await this.app.vault.cachedRead(file);
+    } catch (_) {}
+    const cleaned = rawNote
+      .replace(/```chatgpt-card[\s\S]*?```/g, '[交互卡片]')
+      .replace(/```ui-card[\s\S]*?```/g, '[交互卡片]')
+      .trim();
+    const truncated = cleaned.length > 12000 ? cleaned.slice(0, 12000) + '\n…（后文已截断）' : cleaned;
+
+    const sysBase =
+      String(this.plugin.settings?.aiSystemPrompt || '').trim() ||
+      '你是一位严谨、清晰、耐心的学习助教。请结合用户提供的笔记原文与上下文，用自然易懂的简体中文解答疑问；涉及数学公式请使用标准 LaTeX（行内 $...$，独立公式 $$...$$）。';
+    const systemMsg = `${sysBase}\n\n以下是用户当前正在阅读的笔记《${file.basename}》内容：\n---\n${truncated}\n---`;
+
+    history.push({ role: 'user', content: text });
+    const assistantMsg = { role: 'assistant', content: '', streaming: true };
+    history.push(assistantMsg);
+    this.renderDocAiMessages();
+
+    const apiMessages = [
+      { role: 'system', content: systemMsg },
+      ...history.filter((m) => m !== assistantMsg && !m.error).slice(-10).map((m) => ({ role: m.role, content: m.content }))
+    ];
+
+    const ctrl = new AbortController();
+    this.docAiAbortCtrl = ctrl;
+    this.updateDocAiSendBtnState(true);
+
+    try {
+      let renderScheduled = false;
+      const full = await this.plugin.streamAiChat(apiMessages, {
+        signal: ctrl.signal,
+        onChunk: (_delta, acc) => {
+          assistantMsg.content = acc;
+          if (!renderScheduled) {
+            renderScheduled = true;
+            requestAnimationFrame(() => {
+              renderScheduled = false;
+              this.renderDocAiMessages();
+            });
+          }
+        }
+      });
+      assistantMsg.content = full || assistantMsg.content || '（未返回内容）';
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        assistantMsg.content = (assistantMsg.content || '') + '\n（已停止生成）';
+      } else {
+        assistantMsg.error = true;
+        assistantMsg.content = `请求失败：${err?.message || err}`;
+      }
+    } finally {
+      assistantMsg.streaming = false;
+      if (this.docAiAbortCtrl === ctrl) {
+        this.docAiAbortCtrl = null;
+        this.updateDocAiSendBtnState(false);
+      }
+      this.renderDocAiMessages();
+    }
   }
 
   scheduleSummaryBadgeUpdate() {
@@ -1563,6 +2532,7 @@ class ReadingAnnotatorController {
     const filtered = all.filter((item) => {
       if (this.summaryFilter === 'all') return true;
       if (this.summaryFilter === 'notes') return Boolean(item.note);
+      if (this.summaryFilter === 'qa') return Boolean(item.question || item.answer);
       return item.color === this.summaryFilter;
     });
 
@@ -1572,15 +2542,16 @@ class ReadingAnnotatorController {
       empty.className = 'pc-summary-empty';
       empty.textContent =
         all.length === 0
-          ? '阅读模式下划选任意文字，即可实时荧光高亮或写批注'
+          ? '阅读模式下划选任意文字，即可荧光高亮、写批注或记下疑问向 AI 提问'
           : '当前筛选条件下暂无标注';
       this.summaryListEl.appendChild(empty);
       return;
     }
 
     for (const item of filtered) {
+      const hasQa = Boolean(item.question || item.answer);
       const card = document.createElement('div');
-      card.className = `pc-summary-item is-color-${item.color}`;
+      card.className = `pc-summary-item is-color-${hasQa && item.color === 'none' ? 'qa' : item.color}`;
 
       const bar = document.createElement('span');
       bar.className = 'pc-summary-color-bar';
@@ -1598,6 +2569,41 @@ class ReadingAnnotatorController {
         noteBox.className = 'pc-summary-item-note';
         renderNoteRichText(noteBox, item.note, this.mathApi);
         body.appendChild(noteBox);
+      }
+
+      if (hasQa) {
+        const qaBox = document.createElement('div');
+        qaBox.className = 'pc-summary-item-qa';
+        if (item.question) {
+          const qLine = document.createElement('div');
+          qLine.className = 'pc-summary-qa-line';
+          const qTag = document.createElement('span');
+          qTag.className = 'pc-hover-qa-tag is-q';
+          qTag.textContent = 'Q';
+          const qVal = document.createElement('span');
+          qVal.className = 'pc-summary-qa-val';
+          renderNoteRichText(qVal, item.question, this.mathApi);
+          qLine.append(qTag, qVal);
+          qaBox.appendChild(qLine);
+        }
+        if (item.answer) {
+          const aLine = document.createElement('div');
+          aLine.className = 'pc-summary-qa-line';
+          const aTag = document.createElement('span');
+          aTag.className = 'pc-hover-qa-tag is-a';
+          aTag.textContent = 'A';
+          const aVal = document.createElement('span');
+          aVal.className = 'pc-summary-qa-val';
+          renderNoteRichText(aVal, item.answer, this.mathApi);
+          aLine.append(aTag, aVal);
+          qaBox.appendChild(aLine);
+        } else {
+          const badge = document.createElement('span');
+          badge.className = 'pc-summary-qa-open-tag';
+          badge.textContent = '待解答';
+          qaBox.appendChild(badge);
+        }
+        body.appendChild(qaBox);
       }
 
       const metaRow = document.createElement('div');
@@ -1684,10 +2690,12 @@ class ReadingAnnotatorController {
     const list = parseAllAnnotations(raw);
     if (!list.length) return;
 
-    const out = [`## ${file.basename} · 标注摘录（共 ${list.length} 条）`, ''];
+    const out = [`## ${file.basename} · 标注与疑问摘录（共 ${list.length} 条）`, ''];
     for (const item of list) {
       out.push(`> ${item.plainText}`);
       if (item.note) out.push(`- 批注：${item.note}`);
+      if (item.question) out.push(`- 疑问：${item.question}`);
+      if (item.answer) out.push(`- 解答：${item.answer}`);
       out.push('');
     }
     try {
@@ -1701,6 +2709,8 @@ class ReadingAnnotatorController {
   }
 
   destroy() {
+    this.abortQaStream();
+    this.abortDocAiStream();
     clearTimeout(this.selTimer);
     clearTimeout(this._badgeTimer);
     clearTimeout(this._toastTimer);
@@ -1716,6 +2726,7 @@ class ReadingAnnotatorController {
     document.removeEventListener('pointerout', this.onPointerOutDoc, true);
     this.toolbarEl?.remove();
     this.notePopEl?.remove();
+    this.qaPopEl?.remove();
     this.hoverCardEl?.remove();
     this.summaryEl?.remove();
     this.toastEl?.remove();

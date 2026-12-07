@@ -5,6 +5,8 @@ const {
   PluginSettingTab,
   Setting,
   Menu,
+  Notice,
+  requestUrl,
   MarkdownView,
   MarkdownRenderer,
   loadMathJax,
@@ -13,6 +15,9 @@ const {
 } = require('obsidian');
 
 const OUTLINE_MATH_RE = /(?<!\\)\$\$(.+?)(?<!\\)\$\$|(?<!\\)\$([^\n$]+?)(?<!\\)\$/g;
+
+const DEFAULT_AI_SYSTEM_PROMPT =
+  '你是一位严谨、清晰、耐心的学习助教。请结合用户提供的笔记原文与上下文，用自然易懂的简体中文解答疑问；涉及数学公式请使用标准 LaTeX（行内 $...$，独立公式 $$...$$），回答结构紧凑直击要点。';
 
 const DEFAULT_SETTINGS = {
   enableFluidChrome: true,
@@ -23,7 +28,11 @@ const DEFAULT_SETTINGS = {
   autoExternalizeCards: true,
   leftDrawerClosed: null,
   rightDrawerClosed: null,
-  cardHeights: {}
+  cardHeights: {},
+  aiBaseUrl: 'https://api.deepseek.com/v1',
+  aiApiKey: '',
+  aiModel: 'deepseek-chat',
+  aiSystemPrompt: DEFAULT_AI_SYSTEM_PROMPT
 };
 
 const CARD_STORE_DIR = '.chatgpt-cards';
@@ -6170,6 +6179,12 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
             .setIcon('message-square-plus')
             .onClick(() => annot.openNoteEditor())
         );
+        menu.addItem((item) =>
+          item
+            .setTitle(clickedMark?.getAttribute('data-q') ? '查看 / 追问疑问' : '记下疑问 / 问 AI')
+            .setIcon('help-circle')
+            .onClick(() => annot.openQaEditor())
+        );
       }
 
       menu.addItem((item) =>
@@ -6225,6 +6240,12 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
             .setTitle('本篇标注汇总')
             .setIcon('highlighter')
             .onClick(() => annot.toggleSummaryDrawer())
+        );
+        menu.addItem((item) =>
+          item
+            .setTitle('AI 伴读问答')
+            .setIcon('sparkles')
+            .onClick(() => annot.openAiCompanion())
         );
       }
       menu.addItem((item) =>
@@ -6291,6 +6312,142 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       menu.setUseNativeMenu(false);
     }
     menu.showAtPosition({ x: e.clientX, y: e.clientY });
+  }
+
+  resolveAiEndpoint() {
+    const raw = String(this.settings.aiBaseUrl || '').trim().replace(/\/+$/, '');
+    if (!raw) return '';
+    if (/\/chat\/completions$/i.test(raw)) return raw;
+    return `${raw}/chat/completions`;
+  }
+
+  isAiConfigured() {
+    const endpoint = this.resolveAiEndpoint();
+    const model = String(this.settings.aiModel || '').trim();
+    if (!endpoint || !model) return false;
+    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?/i.test(endpoint);
+    return isLocal || String(this.settings.aiApiKey || '').trim().length > 0;
+  }
+
+  openPluginSettings() {
+    try {
+      this.app.setting?.open?.();
+      this.app.setting?.openTabById?.(this.manifest?.id || 'pure-capsule-companion');
+    } catch (_) {}
+  }
+
+  async streamAiChat(messages, { onChunk = null, signal = null, maxTokens = null, temperature = 0.4 } = {}) {
+    const endpoint = this.resolveAiEndpoint();
+    const model = String(this.settings.aiModel || '').trim();
+    const apiKey = String(this.settings.aiApiKey || '').trim();
+    if (!endpoint) throw new Error('尚未填写 API Base URL，请先在插件设置中配置。');
+    if (!model) throw new Error('尚未填写模型名称，请先在插件设置中配置。');
+    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?/i.test(endpoint);
+    if (!apiKey && !isLocal) {
+      throw new Error('尚未填写 API Key，请先在插件设置中配置。');
+    }
+
+    const headers = { 'Content-Type': 'application/json' };
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+    const bodyObj = {
+      model,
+      messages,
+      temperature,
+      stream: Boolean(onChunk)
+    };
+    if (typeof maxTokens === 'number' && maxTokens > 0) bodyObj.max_tokens = maxTokens;
+    const bodyStr = JSON.stringify(bodyObj);
+
+    // Prefer native fetch for SSE streaming in Obsidian Desktop (Electron)
+    if (typeof fetch === 'function' && onChunk) {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: bodyStr,
+          signal
+        });
+        if (!res.ok) {
+          let errMsg = `HTTP ${res.status}`;
+          try {
+            const errText = await res.text();
+            const parsed = JSON.parse(errText);
+            errMsg = parsed?.error?.message || parsed?.message || errText.slice(0, 180) || errMsg;
+          } catch (_) {}
+          throw new Error(errMsg);
+        }
+
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/json') && !ct.includes('text/event-stream')) {
+          const data = await res.json();
+          const full = data?.choices?.[0]?.message?.content || '';
+          if (full) onChunk(full, full);
+          return full;
+        }
+
+        const reader = res.body?.getReader?.();
+        if (!reader) {
+          const text = await res.text();
+          let full = '';
+          try {
+            const data = JSON.parse(text);
+            full = data?.choices?.[0]?.message?.content || '';
+          } catch (_) {}
+          if (full) onChunk(full, full);
+          return full;
+        }
+
+        const decoder = new TextDecoder('utf-8');
+        let buf = '';
+        let full = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split(/\r?\n/);
+          buf = lines.pop() || '';
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line || !line.startsWith('data:')) continue;
+            const payload = line.slice(5).trim();
+            if (payload === '[DONE]') continue;
+            try {
+              const json = JSON.parse(payload);
+              const delta = json?.choices?.[0]?.delta?.content;
+              if (typeof delta === 'string' && delta.length > 0) {
+                full += delta;
+                onChunk(delta, full);
+              }
+            } catch (_) {}
+          }
+        }
+        return full;
+      } catch (err) {
+        if (err?.name === 'AbortError') throw err;
+        // Fall through to Obsidian's CORS-free requestUrl on network/CORS error
+        if (!/Failed to fetch|NetworkError|CORS|TypeError/i.test(String(err?.message || err))) {
+          throw err;
+        }
+      }
+    }
+
+    // Fallback: Obsidian built-in requestUrl (bypasses CORS, non-streaming)
+    const fallbackBody = JSON.stringify(Object.assign({}, bodyObj, { stream: false }));
+    const resp = await requestUrl({
+      url: endpoint,
+      method: 'POST',
+      headers,
+      body: fallbackBody,
+      throw: false
+    });
+    if (resp.status < 200 || resp.status >= 300) {
+      const msg = resp.json?.error?.message || resp.json?.message || resp.text?.slice(0, 180) || `HTTP ${resp.status}`;
+      throw new Error(msg);
+    }
+    const content = resp.json?.choices?.[0]?.message?.content || '';
+    if (onChunk && content) onChunk(content, content);
+    return content;
   }
 
   onunload() {
@@ -6404,12 +6561,95 @@ class CompanionSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('Reading-mode live highlighter & inline annotations')
-      .setDesc('Select text in Reading View to pop up a floating capsule toolbar for 5-color highlights, inline notes, bold/underline, and a per-note summary drawer.')
+      .setDesc('Select text in Reading View to pop up a floating capsule toolbar for 5-color highlights, inline notes, Q&A doubts, bold/underline, and a per-note summary drawer.')
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.enableReadingAnnotator).onChange(async (value) => {
           this.plugin.settings.enableReadingAnnotator = value;
           await this.plugin.saveSettings();
         })
+      );
+
+    containerEl.createEl('h3', { text: 'AI 伴读与疑问实时问答（OpenAI 兼容接口）' });
+
+    new Setting(containerEl)
+      .setName('API Base URL')
+      .setDesc('支持 DeepSeek / OpenAI / 硅基流动 / 中转站 / 本地 Ollama（如 http://localhost:11434/v1）')
+      .addText((text) =>
+        text
+          .setPlaceholder('https://api.deepseek.com/v1')
+          .setValue(this.plugin.settings.aiBaseUrl || '')
+          .onChange(async (value) => {
+            this.plugin.settings.aiBaseUrl = value.trim();
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName('API Key')
+      .setDesc('仅保存在本机插件配置中，不会上传至任何第三方（本地 Ollama 可留空）')
+      .addText((text) => {
+        text.inputEl.type = 'password';
+        text
+          .setPlaceholder('sk-...')
+          .setValue(this.plugin.settings.aiApiKey || '')
+          .onChange(async (value) => {
+            this.plugin.settings.aiApiKey = value.trim();
+            await this.plugin.saveSettings();
+          });
+      });
+
+    new Setting(containerEl)
+      .setName('模型名称（Model）')
+      .setDesc('例如 deepseek-chat、gpt-4o-mini、Qwen/Qwen2.5-72B-Instruct 等')
+      .addText((text) =>
+        text
+          .setPlaceholder('deepseek-chat')
+          .setValue(this.plugin.settings.aiModel || '')
+          .onChange(async (value) => {
+            this.plugin.settings.aiModel = value.trim();
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName('自定义系统提示词（System Prompt）')
+      .setDesc('控制 AI 回答风格与格式，留空则使用默认学习助教提示词')
+      .addTextArea((ta) => {
+        ta.inputEl.rows = 3;
+        ta.inputEl.style.width = '100%';
+        ta.setPlaceholder(DEFAULT_AI_SYSTEM_PROMPT)
+          .setValue(this.plugin.settings.aiSystemPrompt || '')
+          .onChange(async (value) => {
+            this.plugin.settings.aiSystemPrompt = value;
+            await this.plugin.saveSettings();
+          });
+      });
+
+    new Setting(containerEl)
+      .setName('测试 AI 连接')
+      .setDesc('发送一条极短的测试消息，验证当前 Base URL、API Key 与模型是否可用')
+      .addButton((btn) =>
+        btn
+          .setButtonText('测试连接')
+          .setCta()
+          .onClick(async () => {
+            btn.setDisabled(true);
+            btn.setButtonText('测试中…');
+            const t0 = Date.now();
+            try {
+              const reply = await this.plugin.streamAiChat(
+                [{ role: 'user', content: '请只回复“连接正常”四个字。' }],
+                { maxTokens: 16, temperature: 0 }
+              );
+              const ms = Date.now() - t0;
+              new Notice(`AI 连接成功（${ms}ms）：${String(reply || 'OK').trim().slice(0, 40)}`, 4500);
+            } catch (err) {
+              new Notice(`AI 连接失败：${err?.message || err}`, 6000);
+            } finally {
+              btn.setDisabled(false);
+              btn.setButtonText('测试连接');
+            }
+          })
       );
   }
 }
