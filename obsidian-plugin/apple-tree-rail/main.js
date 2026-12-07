@@ -3594,6 +3594,172 @@ class OutlineRailController {
 }
 
 /* ==========================================================================
+   Engine 4: FluidMenuEnhancer
+   Upgrades native Obsidian `.menu` popups with a top Quick-Action Capsule Row
+   (promoting high-frequency actions) + magnetic sliding hover highlight pill.
+   ========================================================================== */
+const MENU_QUICK_RULES = [
+  { key: 'rename', label: '重命名', re: /^(?:重命名|Rename)(?:$|\s|\.)/i },
+  { key: 'bookmark', label: '收藏', re: /^(?:收藏|取消收藏|Bookmark|Unbookmark|Edit bookmark)/i },
+  { key: 'duplicate', label: '副本', re: /^(?:创建副本|Make a copy)/i },
+  { key: 'reveal', label: '定位', re: /^(?:在系统资源管理器中显示|在访达中显示|Show in system explorer|Reveal in Finder|Show in folder)/i },
+  { key: 'delete', label: '删除', re: /^(?:删除|Delete)$/i, isWarning: true },
+  { key: 'cut', label: '剪切', re: /^(?:剪切|Cut)$/i },
+  { key: 'copy', label: '复制', re: /^(?:复制|Copy)$/i },
+  { key: 'paste', label: '粘贴', re: /^(?:粘贴|Paste)$/i },
+  { key: 'pastePlain', label: '纯文本', re: /^(?:粘贴为纯文本|Paste as plain text)/i }
+];
+
+class FluidMenuEnhancer {
+  constructor() {
+    this.enhanced = new WeakSet();
+    this.observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (node instanceof HTMLElement && node.classList.contains('menu')) {
+            requestAnimationFrame(() => this.enhanceMenu(node));
+          }
+        }
+      }
+    });
+    this.observer.observe(document.body, { childList: true, subtree: false });
+  }
+
+  enhanceMenu(menuEl) {
+    if (!menuEl || !menuEl.isConnected || this.enhanced.has(menuEl)) return;
+    if (menuEl.classList.contains('highlighterContainer')) return;
+    const scrollEl = menuEl.querySelector(':scope > .menu-scroll');
+    if (!scrollEl) return;
+    this.enhanced.add(menuEl);
+
+    const allItems = Array.from(scrollEl.querySelectorAll('.menu-item:not(.is-label):not(.is-disabled)'));
+    if (!allItems.length) return;
+
+    // 1. Promote up to 5 high-frequency actions into a compact top Quick-Action Capsule Bar
+    const picked = [];
+    const usedKeys = new Set();
+    for (const rule of MENU_QUICK_RULES) {
+      if (picked.length >= 5) break;
+      const hit = allItems.find((el) => {
+        if (usedKeys.has(rule.key)) return false;
+        const title = el.querySelector('.menu-item-title')?.textContent?.trim() || '';
+        return rule.re.test(title) && !el.querySelector('.menu-item-submenu-icon');
+      });
+      if (hit) {
+        usedKeys.add(rule.key);
+        picked.push({ rule, itemEl: hit });
+      }
+    }
+
+    if (picked.length >= 2) {
+      const quickBar = document.createElement('div');
+      quickBar.className = 'pc-menu-quick-bar';
+
+      for (const { rule, itemEl } of picked) {
+        const title = itemEl.querySelector('.menu-item-title')?.textContent?.trim() || rule.label;
+        const iconSvg = itemEl.querySelector('.menu-item-icon')?.innerHTML || '';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pc-menu-quick-btn';
+        if (rule.isWarning || itemEl.classList.contains('is-warning')) {
+          btn.classList.add('is-warning');
+        }
+        btn.title = title;
+        btn.innerHTML = `<span class="pc-menu-quick-icon">${iconSvg}</span><span class="pc-menu-quick-label">${rule.label}</span>`;
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          itemEl.click();
+        });
+        quickBar.appendChild(btn);
+        itemEl.classList.add('pc-promoted-hidden');
+      }
+
+      menuEl.insertBefore(quickBar, scrollEl);
+      this.cleanupOrphanSeparators(scrollEl);
+    }
+
+    // 2. Sliding Magnetic Hover Highlight Pill
+    const pill = document.createElement('div');
+    pill.className = 'pc-menu-hover-pill';
+    scrollEl.prepend(pill);
+    menuEl.classList.add('has-pc-hover-pill');
+
+    const movePillTo = (itemEl) => {
+      if (!itemEl || itemEl.classList.contains('is-disabled') || itemEl.classList.contains('is-label') || itemEl.classList.contains('pc-promoted-hidden')) {
+        pill.classList.remove('is-visible');
+        return;
+      }
+      const sr = scrollEl.getBoundingClientRect();
+      const ir = itemEl.getBoundingClientRect();
+      if (ir.height <= 0) return;
+      const top = ir.top - sr.top + scrollEl.scrollTop;
+      pill.style.transform = `translate3d(0, ${top.toFixed(1)}px, 0)`;
+      pill.style.height = `${ir.height.toFixed(1)}px`;
+      pill.classList.toggle('is-warning', itemEl.classList.contains('is-warning'));
+      pill.classList.add('is-visible');
+    };
+
+    scrollEl.addEventListener('pointermove', (e) => {
+      const item = e.target instanceof Element ? e.target.closest('.menu-item') : null;
+      if (item && scrollEl.contains(item)) {
+        movePillTo(item);
+      }
+    });
+
+    scrollEl.addEventListener('pointerleave', () => {
+      const sel = scrollEl.querySelector('.menu-item.selected:not(.pc-promoted-hidden)');
+      if (sel) movePillTo(sel);
+      else pill.classList.remove('is-visible');
+    });
+
+    // Keep menu inside viewport if quick bar changed height slightly
+    requestAnimationFrame(() => {
+      const mr = menuEl.getBoundingClientRect();
+      if (mr.bottom > window.innerHeight - 10) {
+        const nextTop = Math.max(10, window.innerHeight - mr.height - 10);
+        menuEl.style.top = `${Math.round(nextTop)}px`;
+      }
+    });
+  }
+
+  cleanupOrphanSeparators(scrollEl) {
+    // Hide any `.menu-group` whose items were all promoted to the top quick bar
+    for (const grp of scrollEl.querySelectorAll(':scope > .menu-group')) {
+      const visibleItems = grp.querySelectorAll('.menu-item:not(.pc-promoted-hidden)');
+      if (!visibleItems.length) grp.style.display = 'none';
+    }
+
+    const kids = Array.from(scrollEl.children).filter(
+      (el) =>
+        !el.classList.contains('pc-menu-hover-pill') &&
+        !el.classList.contains('pc-promoted-hidden') &&
+        el.style.display !== 'none'
+    );
+    let prevWasSep = true;
+    for (const el of kids) {
+      const isSep = el.classList.contains('menu-separator');
+      if (isSep && prevWasSep) {
+        el.style.display = 'none';
+      } else {
+        prevWasSep = isSep;
+      }
+    }
+    for (let i = kids.length - 1; i >= 0; i--) {
+      const el = kids[i];
+      if (el.style.display === 'none') continue;
+      if (el.classList.contains('menu-separator')) el.style.display = 'none';
+      else break;
+    }
+  }
+
+  destroy() {
+    this.observer?.disconnect();
+  }
+}
+
+/* ==========================================================================
    Main Plugin — Lazy Card Hydration + O(1) Fast-Skip PostProcessor
    ========================================================================== */
 module.exports = class AppleTreeRailPlugin extends Plugin {
@@ -3631,6 +3797,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.outlineRail = null;
     this.centerTabBar = null;
     this.annotator = null;
+    this.menuEnhancer = null;
     this.leftDrawerClosed = false;
     this.rightDrawerClosed = false;
     this._drawerWarmReady = false;
@@ -3745,6 +3912,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       this.syncConversationViews(false);
       this.observeOutlinePanel();
       this.syncAnnotator();
+      if (!this.menuEnhancer) this.menuEnhancer = new FluidMenuEnhancer();
       if (this.settings.autoExternalizeCards) {
         setTimeout(() => {
           if (!this._unloaded) this.externalizeBloatedVaultNotes();
@@ -5517,6 +5685,8 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.outlineRail = null;
     this.annotator?.destroy();
     this.annotator = null;
+    this.menuEnhancer?.destroy();
+    this.menuEnhancer = null;
     this.centerTabBar?.destroy();
     this.centerTabBar = null;
     this.rightWakePill?.remove();

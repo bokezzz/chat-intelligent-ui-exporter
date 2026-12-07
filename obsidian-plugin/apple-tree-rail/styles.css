@@ -321,37 +321,37 @@ body.has-apple-right-capsule .mod-right-split .nav-header {
 }
 
 /* ==========================================================================
-   Origin-Aware Compact Apple Frosted Context & Dropdown Menus (`.menu`)
-   Concentric radii: outer 13px = inner 8px + 5px padding
+   Liquid Glass Context & Dropdown Menus + Quick Action Dock + Sliding Hover Pill
+   Concentric radii: outer 16px = inner 10px + 6px padding
    ========================================================================== */
 body > .menu {
-  padding: 5px !important;
-  min-width: 192px;
-  border-radius: 13px !important;
-  background-color: rgba(250, 250, 252, 0.94) !important;
-  backdrop-filter: blur(28px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
-  border: 1px solid var(--apple-rim-hi, rgba(0, 0, 0, 0.11)) !important;
+  padding: 6px !important;
+  min-width: 216px;
+  border-radius: 16px !important;
+  background-color: rgba(252, 252, 254, 0.90) !important;
+  backdrop-filter: blur(30px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(200%) !important;
+  border: 1px solid var(--apple-rim-hi, rgba(0, 0, 0, 0.09)) !important;
   box-shadow:
-    0 12px 34px rgba(0, 0, 0, 0.11),
-    0 2px 8px rgba(0, 0, 0, 0.05),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.78) !important;
-  animation: appleMenuPopIn 135ms cubic-bezier(0.2, 0.9, 0.3, 1);
+    0 18px 44px rgba(0, 0, 0, 0.12),
+    0 4px 12px rgba(0, 0, 0, 0.05),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.88) !important;
+  animation: appleMenuPopIn 155ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 body.theme-dark > .menu {
-  background-color: rgba(30, 30, 34, 0.94) !important;
-  border-color: rgba(255, 255, 255, 0.13) !important;
+  background-color: rgba(28, 28, 32, 0.90) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
   box-shadow:
-    0 16px 42px rgba(0, 0, 0, 0.52),
-    0 2px 8px rgba(0, 0, 0, 0.32),
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.08) !important;
+    0 22px 52px rgba(0, 0, 0, 0.56),
+    0 4px 12px rgba(0, 0, 0, 0.34),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.10) !important;
 }
 
 @keyframes appleMenuPopIn {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(-3px);
+    transform: scale(0.94) translateY(-4px);
   }
   to {
     opacity: 1;
@@ -360,23 +360,151 @@ body.theme-dark > .menu {
 }
 
 body > .menu .menu-scroll {
+  position: relative;
   padding: 0 !important;
   margin: 0 !important;
 }
 
-body > .menu .menu-item {
-  padding: 5px 9px !important;
+/* Sliding magnetic hover highlight pill behind menu items */
+.pc-menu-hover-pill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 28px;
+  border-radius: 10px;
+  background-color: var(--apple-dock-spot, rgba(0, 0, 0, 0.055));
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, height, opacity;
+  transition:
+    transform 135ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 135ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 110ms ease,
+    background-color 120ms ease;
+}
+
+.pc-menu-hover-pill.is-visible {
+  opacity: 1;
+}
+
+.pc-menu-hover-pill.is-warning {
+  background-color: rgba(255, 59, 48, 0.12);
+}
+
+/* Top Quick-Action Capsule Row inside Context Menus */
+.pc-menu-quick-bar {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 2px 2px 7px 2px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--apple-rim-lo, rgba(0, 0, 0, 0.06));
+}
+
+.pc-menu-quick-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 44px;
+  height: 44px;
+  padding: 4px 4px !important;
   margin: 0 !important;
-  border-radius: 8px !important;
-  font-size: 12.5px !important;
-  line-height: 1.36 !important;
-  gap: 8px !important;
+  border-radius: 11px !important;
+  border: 0.5px solid var(--apple-rim-lo, rgba(0, 0, 0, 0.05)) !important;
+  background-color: var(--apple-tabs-track-fill, rgba(0, 0, 0, 0.03)) !important;
+  box-shadow: none !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  cursor: pointer;
+  transition:
+    background-color 130ms ease,
+    color 130ms ease,
+    border-color 130ms ease,
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pc-menu-quick-btn:hover {
+  background-color: var(--apple-tabs-active-bg, #ffffff) !important;
+  border-color: var(--apple-rim-hi, rgba(0, 0, 0, 0.1)) !important;
   color: var(--apple-tabs-active-fg) !important;
-  transition: background-color 90ms ease, color 90ms ease;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06) !important;
+}
+
+.pc-menu-quick-btn:active {
+  transform: scale(0.94);
+}
+
+.pc-menu-quick-btn.is-warning {
+  color: #e03131 !important;
+}
+
+body.theme-dark .pc-menu-quick-btn.is-warning {
+  color: #ff5a52 !important;
+}
+
+.pc-menu-quick-btn.is-warning:hover {
+  background-color: rgba(255, 59, 48, 0.12) !important;
+  border-color: rgba(255, 59, 48, 0.24) !important;
+}
+
+.pc-menu-quick-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.pc-menu-quick-icon svg {
+  width: 14.5px !important;
+  height: 14.5px !important;
+  stroke-width: 1.7px;
+}
+
+.pc-menu-quick-label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.1;
+  white-space: nowrap;
+  max-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body > .menu .menu-item.pc-promoted-hidden {
+  display: none !important;
+}
+
+body > .menu .menu-item {
+  position: relative;
+  z-index: 2;
+  padding: 6px 10px !important;
+  margin: 1px 0 !important;
+  border-radius: 10px !important;
+  font-size: 12.5px !important;
+  font-weight: 450;
+  line-height: 1.38 !important;
+  gap: 9px !important;
+  color: var(--apple-tabs-active-fg) !important;
+  background-color: transparent !important;
+  transition: color 110ms ease, background-color 110ms ease, transform 90ms ease;
+}
+
+body > .menu .menu-item:active:not(.is-disabled):not(.is-label) {
+  transform: scale(0.985);
 }
 
 body > .menu .menu-item.is-disabled {
-  opacity: 0.42 !important;
+  opacity: 0.4 !important;
 }
 
 body > .menu .menu-item-icon {
@@ -386,17 +514,18 @@ body > .menu .menu-item-icon {
   align-items: center;
   justify-content: center;
   color: var(--apple-tabs-muted-fg) !important;
-  opacity: 0.88;
+  opacity: 0.86;
+  transition: color 110ms ease, opacity 110ms ease;
 }
 
 body > .menu .menu-item-icon svg {
   width: 14.5px !important;
   height: 14.5px !important;
-  stroke-width: 1.7px;
+  stroke-width: 1.68px;
 }
 
-body > .menu .menu-item:hover:not(.is-disabled):not(.is-label),
-body > .menu .menu-item.selected:not(.is-disabled):not(.is-label) {
+body > .menu:not(.has-pc-hover-pill) .menu-item:hover:not(.is-disabled):not(.is-label),
+body > .menu:not(.has-pc-hover-pill) .menu-item.selected:not(.is-disabled):not(.is-label) {
   background-color: var(--apple-dock-spot) !important;
 }
 
@@ -418,14 +547,22 @@ body > .menu .menu-item.is-warning .menu-item-icon {
   color: currentColor !important;
 }
 
-body > .menu .menu-item.is-warning:hover:not(.is-disabled),
-body > .menu .menu-item.is-warning.selected:not(.is-disabled) {
+body > .menu:not(.has-pc-hover-pill) .menu-item.is-warning:hover:not(.is-disabled),
+body > .menu:not(.has-pc-hover-pill) .menu-item.is-warning.selected:not(.is-disabled) {
   background-color: rgba(255, 59, 48, 0.11) !important;
 }
 
 body > .menu .menu-separator {
-  margin: 4px 6px !important;
-  border-bottom: 1px solid var(--apple-rim-lo, rgba(0, 0, 0, 0.06)) !important;
+  height: 1px !important;
+  margin: 5px 8px !important;
+  border: none !important;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--apple-rim-lo, rgba(0, 0, 0, 0.07)) 14%,
+    var(--apple-rim-lo, rgba(0, 0, 0, 0.07)) 86%,
+    transparent 100%
+  ) !important;
 }
 
 body.has-apple-exp-capsule .nav-files-container::before {
