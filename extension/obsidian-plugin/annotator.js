@@ -685,7 +685,7 @@ class ReadingAnnotatorController {
     this.noteInputEl = document.createElement('textarea');
     this.noteInputEl.className = 'pc-note-pop-input';
     this.noteInputEl.rows = 3;
-    this.noteInputEl.placeholder = '写下理解、疑问或公式（支持 **加粗**、`代码`、$公式$ · Ctrl+Enter 保存）';
+    this.noteInputEl.placeholder = '输入批注…';
     this.noteInputEl.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
@@ -783,13 +783,13 @@ class ReadingAnnotatorController {
     qLabelRow.className = 'pc-qa-field-head';
     const qLabel = document.createElement('span');
     qLabel.className = 'pc-qa-field-label';
-    qLabel.textContent = '我的疑问（Q）';
+    qLabel.textContent = '问题';
     qLabelRow.appendChild(qLabel);
 
     this.qaQuestionInputEl = document.createElement('textarea');
     this.qaQuestionInputEl.className = 'pc-note-pop-input pc-qa-q-input';
     this.qaQuestionInputEl.rows = 2;
-    this.qaQuestionInputEl.placeholder = '写下看不懂的地方或问题…（可自己写解答，或点下方让 AI 实时解答）';
+    this.qaQuestionInputEl.placeholder = '输入问题…';
     this.qaQuestionInputEl.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
@@ -805,7 +805,7 @@ class ReadingAnnotatorController {
     aLabelRow.className = 'pc-qa-field-head';
     const aLabel = document.createElement('span');
     aLabel.className = 'pc-qa-field-label';
-    aLabel.textContent = '解答（A）';
+    aLabel.textContent = '解答';
 
     const aHeadRight = document.createElement('div');
     aHeadRight.className = 'pc-qa-ai-controls';
@@ -823,7 +823,7 @@ class ReadingAnnotatorController {
     this.qaAskAiBtn = document.createElement('button');
     this.qaAskAiBtn.type = 'button';
     this.qaAskAiBtn.className = 'pc-qa-ai-btn';
-    this.qaAskAiBtn.innerHTML = `${ICON_SPARKLE}<span>AI 实时解答</span>`;
+    this.qaAskAiBtn.innerHTML = `${ICON_SPARKLE}<span>问 AI</span>`;
     this.qaAskAiBtn.addEventListener('click', () => this.handleQaAiTrigger());
     aHeadRight.append(this.qaModelTriggerBtn, this.qaAskAiBtn);
     aLabelRow.append(aLabel, aHeadRight);
@@ -831,7 +831,7 @@ class ReadingAnnotatorController {
     this.qaAnswerInputEl = document.createElement('textarea');
     this.qaAnswerInputEl.className = 'pc-note-pop-input pc-qa-a-input';
     this.qaAnswerInputEl.rows = 3;
-    this.qaAnswerInputEl.placeholder = '自己写下解答，或点击右上角「AI 实时解答」（支持 **加粗**、`代码`、$公式$）';
+    this.qaAnswerInputEl.placeholder = '输入解答…';
     this.qaAnswerInputEl.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
@@ -888,7 +888,7 @@ class ReadingAnnotatorController {
     this.qaFollowInputEl = document.createElement('input');
     this.qaFollowInputEl.type = 'text';
     this.qaFollowInputEl.className = 'pc-qa-followup-input';
-    this.qaFollowInputEl.placeholder = '继续追问或 Ctrl+V 贴图…';
+    this.qaFollowInputEl.placeholder = '追问…';
     this.qaFollowInputEl.addEventListener('paste', (e) => this.handleImagePaste(e, 'qa'));
     this.qaFollowInputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -928,7 +928,7 @@ class ReadingAnnotatorController {
     this.qaSaveBtn = document.createElement('button');
     this.qaSaveBtn.type = 'button';
     this.qaSaveBtn.className = 'pc-note-btn is-primary';
-    this.qaSaveBtn.textContent = '保存疑问';
+    this.qaSaveBtn.textContent = '保存';
     this.qaSaveBtn.addEventListener('click', () => this.saveQaFromPopover());
     qaFooterRight.append(qaCancelBtn, this.qaSaveBtn);
     qaFooter.append(this.qaDelBtn, qaFooterRight);
@@ -1092,7 +1092,7 @@ class ReadingAnnotatorController {
     this.docAiInputEl = document.createElement('textarea');
     this.docAiInputEl.className = 'pc-ai-input';
     this.docAiInputEl.rows = 1;
-    this.docAiInputEl.placeholder = '问点什么…（支持 Ctrl+V 贴图）';
+    this.docAiInputEl.placeholder = '问点什么…';
     this.docAiInputEl.addEventListener('paste', (e) => this.handleImagePaste(e, 'doc'));
     this.docAiInputEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -2120,8 +2120,8 @@ class ReadingAnnotatorController {
     if (!this.qaAskAiBtn) return;
     this.qaAskAiBtn.classList.toggle('is-streaming', Boolean(isStreaming));
     this.qaAskAiBtn.innerHTML = isStreaming
-      ? `${ICON_STOP}<span>停止生成</span>`
-      : `${ICON_SPARKLE}<span>AI 实时解答</span>`;
+      ? `${ICON_STOP}<span>停止</span>`
+      : `${ICON_SPARKLE}<span>问 AI</span>`;
     if (this.qaFollowSendBtn) {
       this.qaFollowSendBtn.disabled = Boolean(isStreaming);
     }
