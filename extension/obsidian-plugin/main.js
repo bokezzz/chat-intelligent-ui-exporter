@@ -3722,6 +3722,8 @@ const MENU_QUICK_RULES = [
   { key: 'editMode', label: '编辑', re: /^切换到编辑模式$/ },
   { key: 'highlight', label: '高亮', re: /^荧光高亮$/ },
   { key: 'addNote', label: '批注', re: /^(?:写批注|编辑批注)$/ },
+  { key: 'addQa', label: '疑问', re: /^(?:记下疑问 \/ 问 AI|查看 \/ 追问疑问)$/ },
+  { key: 'askSelection', label: '问 AI', re: /^问 AI（针对选中内容）$/ },
   { key: 'findInPage', label: '查找', re: /^页内查找$/ },
   { key: 'annotSummary', label: '标注', re: /^本篇标注汇总$/ },
   { key: 'toggleOutline', label: '大纲', re: /^(?:展开大纲|收起大纲)$/ },
@@ -6126,8 +6128,25 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     const file = view.file;
     const annot = this.annotator;
     const sel = window.getSelection();
-    const selText = sel && !sel.isCollapsed ? sel.toString().trim() : '';
-    const clickedMark = e.target.closest('mark, u.pc-u');
+    let selText = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+    let fromCardShadow = false;
+
+    // Also inspect Shadow DOM selections inside interactive `.gpt-dil-card-host` cards
+    if (!selText) {
+      const cardHost = e.target.closest('.gpt-dil-card-host');
+      const candidates = cardHost ? [cardHost] : Array.from(previewEl.querySelectorAll('.gpt-dil-card-host'));
+      for (const host of candidates) {
+        const sSel = host.shadowRoot?.getSelection?.();
+        const txt = sSel && !sSel.isCollapsed ? sSel.toString().trim() : '';
+        if (txt) {
+          selText = txt;
+          fromCardShadow = true;
+          break;
+        }
+      }
+    }
+
+    const clickedMark = fromCardShadow ? null : e.target.closest('mark, u.pc-u');
 
     e.preventDefault();
     e.stopPropagation();
@@ -6136,7 +6155,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
 
     if (selText || clickedMark) {
       // Ensure annotator context is synced when right-clicking a selection or existing mark
-      if (annot) {
+      if (annot && !fromCardShadow) {
         if (selText) {
           annot.inspectSelection();
           annot.hideToolbar();
@@ -6168,7 +6187,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
           })
       );
 
-      if (annot && annot.activeSelectionCtx && !annot.activeSelectionCtx.copyOnly) {
+      if (annot && !fromCardShadow && annot.activeSelectionCtx && !annot.activeSelectionCtx.copyOnly) {
         menu.addItem((item) =>
           item
             .setTitle('荧光高亮')
@@ -6186,6 +6205,18 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
             .setTitle(clickedMark?.getAttribute('data-q') ? '查看 / 追问疑问' : '记下疑问 / 问 AI')
             .setIcon('help-circle')
             .onClick(() => annot.openQaEditor())
+        );
+      } else if (annot && copyText) {
+        menu.addItem((item) =>
+          item
+            .setTitle('问 AI（针对选中内容）')
+            .setIcon('sparkles')
+            .onClick(() =>
+              annot.openAiCompanion(
+                { x: e.clientX, y: e.clientY, targetEl: e.target instanceof Element ? e.target : null },
+                `关于“${copyText.slice(0, 120)}”：`
+              )
+            )
         );
       }
 

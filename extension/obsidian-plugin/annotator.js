@@ -2736,8 +2736,13 @@ class ReadingAnnotatorController {
     }
   }
 
-  openAiCompanion(anchorPoint = null) {
-    return this.openSummaryDrawer('ai', anchorPoint);
+  async openAiCompanion(anchorPoint = null, prefillText = '') {
+    await this.openSummaryDrawer('ai', anchorPoint);
+    if (prefillText && this.docAiInputEl) {
+      this.docAiInputEl.value = prefillText;
+      this.docAiInputEl.focus();
+      this.docAiInputEl.setSelectionRange(prefillText.length, prefillText.length);
+    }
   }
 
   switchSummaryTab(tab) {
