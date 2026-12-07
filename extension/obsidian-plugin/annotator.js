@@ -748,13 +748,14 @@ class ReadingAnnotatorController {
     const aHeadRight = document.createElement('div');
     aHeadRight.className = 'pc-qa-ai-controls';
 
-    this.qaModelSelectEl = document.createElement('select');
-    this.qaModelSelectEl.className = 'pc-ai-model-select';
-    this.qaModelSelectEl.title = '切换 AI 模型';
-    this.qaModelSelectEl.addEventListener('change', () => {
-      if (this.qaModelSelectEl.value) {
-        this.plugin?.setAiModel?.(this.qaModelSelectEl.value);
-      }
+    this.qaModelTriggerBtn = document.createElement('button');
+    this.qaModelTriggerBtn.type = 'button';
+    this.qaModelTriggerBtn.className = 'pc-model-trigger is-compact';
+    this.qaModelTriggerBtn.innerHTML = `<span class="pc-model-trigger-text"></span><span class="pc-model-trigger-caret"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>`;
+    this.qaModelTriggerBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.plugin?.openModelPicker?.(this.qaModelTriggerBtn);
     });
 
     this.qaAskAiBtn = document.createElement('button');
@@ -762,7 +763,7 @@ class ReadingAnnotatorController {
     this.qaAskAiBtn.className = 'pc-qa-ai-btn';
     this.qaAskAiBtn.innerHTML = `${ICON_SPARKLE}<span>AI 实时解答</span>`;
     this.qaAskAiBtn.addEventListener('click', () => this.handleQaAiTrigger());
-    aHeadRight.append(this.qaModelSelectEl, this.qaAskAiBtn);
+    aHeadRight.append(this.qaModelTriggerBtn, this.qaAskAiBtn);
     aLabelRow.append(aLabel, aHeadRight);
 
     this.qaAnswerInputEl = document.createElement('textarea');
@@ -981,32 +982,16 @@ class ReadingAnnotatorController {
     const aiModelLbl = document.createElement('span');
     aiModelLbl.className = 'pc-ai-model-bar-label';
     aiModelLbl.textContent = '模型';
-    this.docAiModelSelectEl = document.createElement('select');
-    this.docAiModelSelectEl.className = 'pc-ai-model-select is-wide';
-    this.docAiModelSelectEl.title = '切换 AI 模型';
-    this.docAiModelSelectEl.addEventListener('change', () => {
-      if (this.docAiModelSelectEl.value) {
-        this.plugin?.setAiModel?.(this.docAiModelSelectEl.value);
-      }
+    this.docAiModelTriggerBtn = document.createElement('button');
+    this.docAiModelTriggerBtn.type = 'button';
+    this.docAiModelTriggerBtn.className = 'pc-model-trigger is-wide';
+    this.docAiModelTriggerBtn.innerHTML = `<span class="pc-model-trigger-prov"></span><span class="pc-model-trigger-text"></span><span class="pc-model-trigger-caret"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>`;
+    this.docAiModelTriggerBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.plugin?.openModelPicker?.(this.docAiModelTriggerBtn);
     });
-    const aiModelRefresh = document.createElement('button');
-    aiModelRefresh.type = 'button';
-    aiModelRefresh.className = 'pc-qa-mini-act';
-    aiModelRefresh.textContent = '刷新';
-    aiModelRefresh.title = '重新从接口拉取可用模型列表';
-    aiModelRefresh.addEventListener('click', async () => {
-      aiModelRefresh.disabled = true;
-      aiModelRefresh.textContent = '…';
-      try {
-        const list = await this.plugin?.fetchAiModels?.(true);
-        this.syncAiModelSelectors();
-        this.showToast(list?.length ? `已刷新 ${list.length} 个模型` : '未获取到模型列表');
-      } finally {
-        aiModelRefresh.disabled = false;
-        aiModelRefresh.textContent = '刷新';
-      }
-    });
-    aiModelBar.append(aiModelLbl, this.docAiModelSelectEl, aiModelRefresh);
+    aiModelBar.append(aiModelLbl, this.docAiModelTriggerBtn);
 
     this.docAiMessagesEl = document.createElement('div');
     this.docAiMessagesEl.className = 'pc-ai-messages';
@@ -2310,36 +2295,25 @@ class ReadingAnnotatorController {
   }
 
   syncAiModelSelectors() {
-    const models = this.plugin?._liveAiModels || this.plugin?.settings?.aiCachedModels || [];
-    const cur = String(this.plugin?.settings?.aiModel || '').trim();
-    const fill = (selEl, compact) => {
-      if (!selEl) return;
-      selEl.replaceChildren();
-      if (!models.length) {
-        const opt = document.createElement('option');
-        opt.value = cur;
-        opt.textContent = cur || '未选模型';
-        selEl.appendChild(opt);
-        return;
-      }
-      let hasCur = false;
-      for (const m of models) {
-        const opt = document.createElement('option');
-        opt.value = m.id;
-        opt.textContent = compact ? m.shortLabel || m.id : m.label || m.id;
-        if (m.id === cur) hasCur = true;
-        selEl.appendChild(opt);
-      }
-      if (cur && !hasCur) {
-        const opt = document.createElement('option');
-        opt.value = cur;
-        opt.textContent = cur;
-        selEl.insertBefore(opt, selEl.firstChild);
-      }
-      selEl.value = cur || models[0].id;
+    const meta = this.plugin?.getAiModelMeta?.(this.plugin?.settings?.aiModel) || {
+      id: this.plugin?.settings?.aiModel || '',
+      shortLabel: this.plugin?.settings?.aiModel || '选择模型',
+      provider: ''
     };
-    fill(this.qaModelSelectEl, true);
-    fill(this.docAiModelSelectEl, false);
+    const updateBtn = (btn) => {
+      if (!btn) return;
+      const textEl = btn.querySelector('.pc-model-trigger-text');
+      const provEl = btn.querySelector('.pc-model-trigger-prov');
+      if (textEl) textEl.textContent = meta.shortLabel || meta.id || '选择模型';
+      if (provEl) {
+        provEl.textContent = meta.provider === 'auto' ? 'AUTO' : meta.provider || '';
+        provEl.classList.toggle('is-auto', meta.provider === 'auto');
+        provEl.style.display = meta.provider ? '' : 'none';
+      }
+      btn.title = meta.id || '切换模型';
+    };
+    updateBtn(this.qaModelTriggerBtn);
+    updateBtn(this.docAiModelTriggerBtn);
   }
 
   syncSummaryTabUI() {

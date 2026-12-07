@@ -3890,7 +3890,7 @@ body.theme-dark .pc-hover-qa-tag.is-a {
   margin: 0 0.06em !important;
 }
 
-/* Inline AI Model Selector Pill (Q&A Popover + AI Companion Bar) */
+/* Custom Liquid Glass Model Trigger & Floating Searchable Model Picker */
 .pc-qa-ai-controls {
   display: inline-flex;
   align-items: center;
@@ -3898,32 +3898,110 @@ body.theme-dark .pc-hover-qa-tag.is-a {
   min-width: 0;
 }
 
-.pc-ai-model-select {
-  height: 23px !important;
-  max-width: 132px;
-  padding: 0 20px 0 8px !important;
+.pc-model-trigger {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px !important;
+  margin: 0 !important;
   border-radius: 999px !important;
   border: 0.5px solid var(--apple-rim-mid) !important;
   background-color: var(--apple-tabs-track-fill) !important;
   color: var(--apple-tabs-active-fg) !important;
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-weight: 500;
   cursor: pointer;
   box-shadow: none !important;
-  text-overflow: ellipsis;
+  min-width: 0;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 130ms ease;
 }
 
-.pc-ai-model-select.is-wide {
+.pc-model-trigger:hover {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+  border-color: var(--apple-rim-hi) !important;
+}
+
+.pc-model-trigger:active {
+  transform: scale(0.97);
+}
+
+.pc-model-trigger.is-compact {
+  height: 23px;
+  max-width: 132px;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+}
+
+.pc-model-trigger.is-wide {
   flex: 1 1 auto;
-  max-width: none;
-  min-width: 0;
-  height: 24px !important;
+  justify-content: space-between;
+  height: 26px;
   font-size: 11.5px !important;
 }
 
-.pc-ai-model-select:focus {
-  outline: none !important;
-  border-color: rgba(43, 138, 156, 0.45) !important;
+.pc-model-trigger.is-setting-trigger {
+  height: 30px;
+  min-width: 196px;
+  max-width: 268px;
+  padding: 0 11px !important;
+  justify-content: space-between;
+  font-size: 12.5px !important;
+}
+
+.pc-model-trigger-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.pc-model-trigger-prov,
+.pc-model-provider-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--apple-tabs-muted-fg);
+  background-color: rgba(0, 0, 0, 0.055);
+  flex-shrink: 0;
+}
+
+body.theme-dark .pc-model-trigger-prov,
+body.theme-dark .pc-model-provider-tag {
+  background-color: rgba(255, 255, 255, 0.085);
+}
+
+.pc-model-trigger-prov.is-auto,
+.pc-model-provider-tag.is-auto {
+  color: #1f7485;
+  background-color: rgba(43, 138, 156, 0.13);
+}
+
+body.theme-dark .pc-model-trigger-prov.is-auto,
+body.theme-dark .pc-model-provider-tag.is-auto {
+  color: #7bd6e8;
+  background-color: rgba(92, 200, 220, 0.18);
+}
+
+.pc-model-trigger-caret {
+  display: inline-flex;
+  align-items: center;
+  color: var(--apple-tabs-muted-fg);
+  flex-shrink: 0;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pc-model-trigger.is-open .pc-model-trigger-caret {
+  transform: rotate(180deg);
 }
 
 .pc-ai-model-bar {
@@ -3939,4 +4017,216 @@ body.theme-dark .pc-hover-qa-tag.is-a {
   font-weight: 600;
   color: var(--apple-tabs-muted-fg);
   flex-shrink: 0;
+}
+
+/* Floating Liquid Glass Model Picker Popover */
+.pc-model-popover {
+  position: fixed;
+  z-index: 960;
+  width: 292px;
+  max-width: calc(100vw - 24px);
+  border-radius: 16px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.90) 0%,
+    rgba(247, 247, 250, 0.85) 100%
+  );
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  border: 1px solid rgba(0, 0, 0, 0.085);
+  box-shadow:
+    0 18px 44px -8px rgba(0, 0, 0, 0.18),
+    0 4px 14px -2px rgba(0, 0, 0, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transform: translate3d(0, -6px, 0) scale(0.96);
+  transform-origin: top left;
+  transition:
+    opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.theme-dark .pc-model-popover {
+  background: linear-gradient(
+    180deg,
+    rgba(44, 44, 50, 0.90) 0%,
+    rgba(28, 28, 34, 0.86) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow:
+    0 20px 48px -8px rgba(0, 0, 0, 0.58),
+    0 4px 16px -2px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.pc-model-popover.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.pc-model-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--apple-rim-lo);
+}
+
+.pc-model-search-icon {
+  display: inline-flex;
+  color: var(--apple-tabs-muted-fg);
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.pc-model-search-input {
+  flex: 1 1 auto;
+  height: 24px !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--apple-tabs-active-fg) !important;
+  font-size: 12.5px !important;
+}
+
+.pc-model-search-input:focus {
+  outline: none !important;
+}
+
+.pc-model-search-input::placeholder {
+  color: var(--apple-tabs-muted-fg);
+  opacity: 0.72;
+}
+
+.pc-model-list {
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pc-model-group-title {
+  padding: 6px 8px 3px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--apple-tabs-muted-fg);
+  opacity: 0.78;
+}
+
+.pc-model-item {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px !important;
+  margin: 0 !important;
+  border-radius: 10px !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--apple-tabs-active-fg) !important;
+  font-size: 12.5px !important;
+  font-weight: 450;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.pc-model-item:hover,
+.pc-model-item.is-kbd-active {
+  background-color: var(--apple-tabs-ghost-bg) !important;
+}
+
+.pc-model-item.is-selected {
+  background-color: rgba(43, 138, 156, 0.10) !important;
+  font-weight: 600;
+}
+
+body.theme-dark .pc-model-item.is-selected {
+  background-color: rgba(92, 200, 220, 0.15) !important;
+}
+
+.pc-model-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.pc-model-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-model-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.pc-model-check {
+  display: inline-flex;
+  align-items: center;
+  color: #1f7485;
+}
+
+body.theme-dark .pc-model-check {
+  color: #7bd6e8;
+}
+
+.pc-model-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--apple-tabs-muted-fg);
+}
+
+.pc-model-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-top: 1px solid var(--apple-rim-lo);
+  background-color: rgba(0, 0, 0, 0.018);
+}
+
+body.theme-dark .pc-model-footer {
+  background-color: rgba(255, 255, 255, 0.025);
+}
+
+.pc-model-count {
+  font-size: 11px;
+  color: var(--apple-tabs-muted-fg);
+}
+
+.pc-model-refresh-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 21px;
+  padding: 0 8px !important;
+  border-radius: 999px !important;
+  border: 0.5px solid var(--apple-rim-mid) !important;
+  background-color: var(--apple-tabs-active-bg) !important;
+  color: var(--apple-tabs-muted-fg) !important;
+  font-size: 11px !important;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none !important;
+}
+
+.pc-model-refresh-btn:hover {
+  color: var(--apple-tabs-active-fg) !important;
+  border-color: var(--apple-rim-hi) !important;
 }

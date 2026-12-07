@@ -6336,6 +6336,251 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.settings.aiModel = clean;
     await this.saveSettings();
     this.annotator?.syncAiModelSelectors?.();
+    if (typeof this._onModelChanged === 'function') this._onModelChanged(clean);
+  }
+
+  getAiModelMeta(modelId) {
+    const id = String(modelId || this.settings.aiModel || '').trim();
+    const list = this._liveAiModels || this.settings.aiCachedModels || [];
+    const hit = list.find((m) => m.id === id);
+    if (hit) return hit;
+    const parts = id.split('/');
+    const provider = parts.length > 1 ? parts[0] : '';
+    const shortLabel = parts.length > 1 ? parts.slice(1).join('/') : id || '选择模型';
+    return { id, label: id, shortLabel, provider };
+  }
+
+  closeModelPicker() {
+    if (this._modelPickerCleanup) {
+      this._modelPickerCleanup();
+      this._modelPickerCleanup = null;
+    }
+  }
+
+  openModelPicker(anchorEl) {
+    if (!anchorEl) return;
+    if (this._modelPickerAnchor === anchorEl && this._modelPickerEl?.isConnected) {
+      this.closeModelPicker();
+      return;
+    }
+    this.closeModelPicker();
+
+    const pop = document.createElement('div');
+    pop.className = 'pc-model-popover pc-annot-ui';
+    pop.addEventListener('pointerdown', (e) => e.stopPropagation());
+    pop.addEventListener('click', (e) => e.stopPropagation());
+
+    // Search header
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'pc-model-search-wrap';
+    const searchIcon = document.createElement('span');
+    searchIcon.className = 'pc-model-search-icon';
+    searchIcon.innerHTML = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3 3"/></svg>`;
+    const searchInput = document.createElement('input');
+    searchInput.type = 'text';
+    searchInput.className = 'pc-model-search-input';
+    searchInput.placeholder = '搜索模型名称或渠道…';
+    searchWrap.append(searchIcon, searchInput);
+
+    // Scrollable list
+    const listEl = document.createElement('div');
+    listEl.className = 'pc-model-list';
+
+    // Footer bar
+    const footer = document.createElement('div');
+    footer.className = 'pc-model-footer';
+    const countLabel = document.createElement('span');
+    countLabel.className = 'pc-model-count';
+    const refreshBtn = document.createElement('button');
+    refreshBtn.type = 'button';
+    refreshBtn.className = 'pc-model-refresh-btn';
+    refreshBtn.textContent = '刷新列表';
+    footer.append(countLabel, refreshBtn);
+
+    pop.append(searchWrap, listEl, footer);
+    document.body.appendChild(pop);
+
+    this._modelPickerEl = pop;
+    this._modelPickerAnchor = anchorEl;
+    anchorEl.classList.add('is-open');
+
+    let activeIdx = -1;
+    let renderedItems = [];
+
+    const positionPopover = () => {
+      const aRect = anchorEl.getBoundingClientRect();
+      const pRect = pop.getBoundingClientRect();
+      const w = pRect.width || 286;
+      const h = pRect.height || 340;
+      let left = aRect.left;
+      if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12;
+      left = Math.max(12, left);
+      let top = aRect.bottom + 6;
+      if (top + h > window.innerHeight - 14) {
+        top = Math.max(48, aRect.top - h - 6);
+      }
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    };
+
+    const renderList = (query = '') => {
+      const q = query.trim().toLowerCase();
+      const allModels = this._liveAiModels || this.settings.aiCachedModels || [];
+      const curId = String(this.settings.aiModel || '').trim();
+
+      const filtered = allModels.filter((m) => {
+        if (!q) return true;
+        return (
+          (m.id || '').toLowerCase().includes(q) ||
+          (m.shortLabel || '').toLowerCase().includes(q) ||
+          (m.provider || '').toLowerCase().includes(q)
+        );
+      });
+
+      listEl.replaceChildren();
+      renderedItems = [];
+      activeIdx = -1;
+      countLabel.textContent = q
+        ? `匹配 ${filtered.length} / ${allModels.length} 个模型`
+        : `共 ${allModels.length} 个可用模型`;
+
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'pc-model-empty';
+        empty.textContent = allModels.length ? '未找到匹配的模型' : '暂未拉取到模型列表，点击右下角刷新';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      const autoGroup = filtered.filter((m) => m.id.startsWith('auto/'));
+      const otherGroup = filtered.filter((m) => !m.id.startsWith('auto/'));
+
+      const appendGroup = (titleText, items) => {
+        if (!items.length) return;
+        const head = document.createElement('div');
+        head.className = 'pc-model-group-title';
+        head.textContent = titleText;
+        listEl.appendChild(head);
+
+        for (const m of items) {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = 'pc-model-item';
+          const isSelected = m.id === curId;
+          if (isSelected) row.classList.add('is-selected');
+
+          const left = document.createElement('div');
+          left.className = 'pc-model-item-main';
+          const name = document.createElement('span');
+          name.className = 'pc-model-item-name';
+          name.textContent = m.shortLabel || m.id;
+          left.appendChild(name);
+
+          const right = document.createElement('div');
+          right.className = 'pc-model-item-right';
+          const prov = m.provider || (m.id.includes('/') ? m.id.split('/')[0] : '');
+          if (prov) {
+            const tag = document.createElement('span');
+            tag.className = `pc-model-provider-tag${prov === 'auto' ? ' is-auto' : ''}`;
+            tag.textContent = prov === 'auto' ? 'AUTO' : prov;
+            right.appendChild(tag);
+          }
+          if (isSelected) {
+            const chk = document.createElement('span');
+            chk.className = 'pc-model-check';
+            chk.innerHTML = `<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 6.3 4.8 8.9 9.8 3.4"/></svg>`;
+            right.appendChild(chk);
+          }
+
+          row.append(left, right);
+          row.title = m.id;
+          row.addEventListener('click', async () => {
+            await this.setAiModel(m.id);
+            this.closeModelPicker();
+          });
+          listEl.appendChild(row);
+          renderedItems.push({ row, model: m });
+        }
+      };
+
+      if (autoGroup.length) appendGroup('智能路由', autoGroup);
+      if (otherGroup.length) appendGroup(autoGroup.length ? '全部模型' : '可用模型', otherGroup);
+    };
+
+    const setHoverIdx = (idx) => {
+      if (!renderedItems.length) return;
+      activeIdx = ((idx % renderedItems.length) + renderedItems.length) % renderedItems.length;
+      renderedItems.forEach((it, i) => it.row.classList.toggle('is-kbd-active', i === activeIdx));
+      renderedItems[activeIdx]?.row?.scrollIntoView?.({ block: 'nearest' });
+    };
+
+    searchInput.addEventListener('input', () => renderList(searchInput.value));
+    searchInput.addEventListener('keydown', async (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setHoverIdx(activeIdx + 1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setHoverIdx(activeIdx <= 0 ? renderedItems.length - 1 : activeIdx - 1);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const pick = renderedItems[activeIdx >= 0 ? activeIdx : 0];
+        if (pick) {
+          await this.setAiModel(pick.model.id);
+          this.closeModelPicker();
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.closeModelPicker();
+      }
+    });
+
+    refreshBtn.addEventListener('click', async () => {
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = '拉取中…';
+      try {
+        await this.fetchAiModels(true);
+        renderList(searchInput.value);
+      } finally {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = '刷新列表';
+      }
+    });
+
+    const onOutsideDown = (e) => {
+      if (pop.contains(e.target) || anchorEl.contains(e.target)) return;
+      this.closeModelPicker();
+    };
+    const onResize = () => positionPopover();
+
+    document.addEventListener('pointerdown', onOutsideDown, true);
+    window.addEventListener('resize', onResize);
+
+    this._modelPickerCleanup = () => {
+      document.removeEventListener('pointerdown', onOutsideDown, true);
+      window.removeEventListener('resize', onResize);
+      anchorEl.classList.remove('is-open');
+      pop.remove();
+      if (this._modelPickerEl === pop) this._modelPickerEl = null;
+      if (this._modelPickerAnchor === anchorEl) this._modelPickerAnchor = null;
+    };
+
+    renderList('');
+    requestAnimationFrame(() => {
+      positionPopover();
+      pop.classList.add('is-visible');
+      searchInput.focus();
+      const selEl = listEl.querySelector('.pc-model-item.is-selected');
+      selEl?.scrollIntoView?.({ block: 'center' });
+    });
+
+    if (!(this._liveAiModels && this._liveAiModels.length)) {
+      this.fetchAiModels(false)
+        .then(() => {
+          if (pop.isConnected) renderList(searchInput.value);
+        })
+        .catch(() => {});
+    }
   }
 
   async fetchAiModels(force = false) {
@@ -6380,8 +6625,10 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       if (!id || seen.has(id)) continue;
       seen.add(id);
       const disp = String(item?.display_name || item?.name || '').trim();
+      const provider = id.includes('/') ? id.split('/')[0] : '';
+      const shortLabel = disp || (provider ? id.slice(provider.length + 1) : id);
       const label = disp && disp !== id ? `${disp} (${id})` : id;
-      models.push({ id, label, shortLabel: disp || id });
+      models.push({ id, label, shortLabel, provider });
     }
 
     // Prioritize routing groups (`auto/*`) at the top for quick access
@@ -6557,6 +6804,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     this.outlineRail = null;
     this.annotator?.destroy();
     this.annotator = null;
+    this.closeModelPicker();
     this.menuEnhancer?.destroy();
     this.menuEnhancer = null;
     this.searchEnhancer?.destroy();
@@ -6676,69 +6924,61 @@ class CompanionSettingTab extends PluginSettingTab {
           });
       });
 
-    let modelDropdownEl = null;
+    let modelTriggerBtn = null;
     let modelTextComp = null;
 
-    const populateModelDropdown = (models) => {
-      if (!modelDropdownEl) return;
-      const cur = String(this.plugin.settings.aiModel || '').trim();
-      modelDropdownEl.replaceChildren();
-      const list = Array.isArray(models) ? models : [];
-      if (!list.length) {
-        const opt = document.createElement('option');
-        opt.value = cur;
-        opt.textContent = cur ? `${cur}（点击右侧刷新获取列表）` : '尚未拉取模型，请点击刷新';
-        modelDropdownEl.appendChild(opt);
-        return;
+    const updateSettingModelLabel = () => {
+      if (!modelTriggerBtn) return;
+      const meta = this.plugin.getAiModelMeta(this.plugin.settings.aiModel);
+      const labelSpan = modelTriggerBtn.querySelector('.pc-model-trigger-text');
+      const provSpan = modelTriggerBtn.querySelector('.pc-model-trigger-prov');
+      if (labelSpan) labelSpan.textContent = meta.shortLabel || meta.id || '选择模型';
+      if (provSpan) {
+        provSpan.textContent = meta.provider === 'auto' ? 'AUTO' : meta.provider || '';
+        provSpan.style.display = meta.provider ? '' : 'none';
       }
-      let hasCur = false;
-      for (const m of list) {
-        const opt = document.createElement('option');
-        opt.value = m.id;
-        opt.textContent = m.label || m.id;
-        if (m.id === cur) hasCur = true;
-        modelDropdownEl.appendChild(opt);
-      }
-      if (cur && !hasCur) {
-        const customOpt = document.createElement('option');
-        customOpt.value = cur;
-        customOpt.textContent = `${cur}（当前自定义）`;
-        modelDropdownEl.insertBefore(customOpt, modelDropdownEl.firstChild);
-      }
-      modelDropdownEl.value = cur || list[0].id;
+      modelTriggerBtn.title = meta.id || '';
     };
 
-    new Setting(containerEl)
+    this.plugin._onModelChanged = (val) => {
+      updateSettingModelLabel();
+      modelTextComp?.setValue(val);
+    };
+
+    const modelSetting = new Setting(containerEl)
       .setName('选择模型（自动拉取）')
-      .setDesc('自动从当前 Base URL 的 /models 接口拉取可选模型列表，也可在下方手动输入')
-      .addDropdown((dd) => {
-        modelDropdownEl = dd.selectEl;
-        modelDropdownEl.style.maxWidth = '260px';
-        populateModelDropdown(this.plugin._liveAiModels || this.plugin.settings.aiCachedModels || []);
-        dd.onChange(async (value) => {
-          if (!value) return;
-          await this.plugin.setAiModel(value);
-          modelTextComp?.setValue(value);
-        });
-      })
-      .addButton((btn) =>
-        btn.setButtonText('刷新列表').onClick(async () => {
-          btn.setDisabled(true);
-          btn.setButtonText('拉取中…');
-          try {
-            const list = await this.plugin.fetchAiModels(true);
-            populateModelDropdown(list);
-            if (list.length) {
-              new Notice(`已获取 ${list.length} 个可用模型`, 3000);
-            } else {
-              new Notice('未从接口获取到模型列表，请检查 Base URL 或手动输入模型名', 4000);
-            }
-          } finally {
-            btn.setDisabled(false);
-            btn.setButtonText('刷新列表');
+      .setDesc('自动从当前 Base URL 的 /models 接口拉取可选模型，支持搜索与分组切换');
+
+    modelTriggerBtn = document.createElement('button');
+    modelTriggerBtn.type = 'button';
+    modelTriggerBtn.className = 'pc-model-trigger is-setting-trigger';
+    modelTriggerBtn.innerHTML = `<span class="pc-model-trigger-prov"></span><span class="pc-model-trigger-text"></span><span class="pc-model-trigger-caret"><svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg></span>`;
+    modelTriggerBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.plugin.openModelPicker(modelTriggerBtn);
+    });
+    modelSetting.controlEl.appendChild(modelTriggerBtn);
+    updateSettingModelLabel();
+
+    modelSetting.addButton((btn) =>
+      btn.setButtonText('刷新列表').onClick(async () => {
+        btn.setDisabled(true);
+        btn.setButtonText('拉取中…');
+        try {
+          const list = await this.plugin.fetchAiModels(true);
+          updateSettingModelLabel();
+          if (list.length) {
+            new Notice(`已获取 ${list.length} 个可用模型`, 3000);
+          } else {
+            new Notice('未从接口获取到模型列表，请检查 Base URL 或手动输入模型名', 4000);
           }
-        })
-      );
+        } finally {
+          btn.setDisabled(false);
+          btn.setButtonText('刷新列表');
+        }
+      })
+    );
 
     new Setting(containerEl)
       .setName('手动指定模型 ID（可选兜底）')
@@ -6750,16 +6990,11 @@ class CompanionSettingTab extends PluginSettingTab {
           .setValue(this.plugin.settings.aiModel || '')
           .onChange(async (value) => {
             await this.plugin.setAiModel(value.trim());
-            populateModelDropdown(this.plugin._liveAiModels || this.plugin.settings.aiCachedModels || []);
           });
       });
 
     // Silently refresh live model list when opening settings tab
-    this.plugin.fetchAiModels(false).then((list) => {
-      if (list && list.length && modelDropdownEl?.isConnected) {
-        populateModelDropdown(list);
-      }
-    }).catch(() => {});
+    this.plugin.fetchAiModels(false).then(() => updateSettingModelLabel()).catch(() => {});
 
     new Setting(containerEl)
       .setName('自定义系统提示词（System Prompt）')
