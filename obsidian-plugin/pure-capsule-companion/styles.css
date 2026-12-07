@@ -2708,3 +2708,30 @@ body.theme-dark .markdown-rendered mark:hover {
   font-size: 0.94em !important;
   margin: 0 0.06em !important;
 }
+
+
+/* Lightweight Frosted Undo/Redo Toast Pill */
+.pc-annot-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 950;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background-color: var(--apple-tooltip-bg, rgba(28, 28, 30, 0.90));
+  color: var(--apple-tooltip-fg, #ffffff);
+  font-size: 12px;
+  font-weight: 500;
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, 8px, 0) scale(0.96);
+  transition: opacity 150ms ease, transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pc-annot-toast.is-visible {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}

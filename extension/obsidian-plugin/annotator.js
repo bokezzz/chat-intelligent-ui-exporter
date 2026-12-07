@@ -464,7 +464,10 @@ class ReadingAnnotatorController {
     this.summaryFilter = 'all'; // 'all' | 'notes' | colorId
     this.selTimer = null;
     this._badgeTimer = null;
+    this._toastTimer = null;
     this._mutating = false;
+    this.undoStacks = new Map(); // filePath -> Array<{ before, after, scrollTop }>
+    this.redoStacks = new Map();
 
     this.mountUI();
     this.bindEvents();
@@ -473,8 +476,12 @@ class ReadingAnnotatorController {
 
   mountUI() {
     document
-      .querySelectorAll('.pc-annot-toolbar, .pc-note-popover, .pc-note-hover-card, .pc-summary-drawer')
+      .querySelectorAll('.pc-annot-toolbar, .pc-note-popover, .pc-note-hover-card, .pc-summary-drawer, .pc-annot-toast')
       .forEach((n) => n.remove());
+
+    this.toastEl = document.createElement('div');
+    this.toastEl.className = 'pc-annot-toast pc-annot-ui';
+    document.body.appendChild(this.toastEl);
 
     // 1. Floating Selection Pill Toolbar
     this.toolbarEl = document.createElement('div');
@@ -862,7 +869,40 @@ class ReadingAnnotatorController {
       this.scheduleHideHoverCard();
     };
 
+    this.onKeyDownDoc = (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      const isUndo = key === 'z' && !e.shiftKey;
+      const isRedo = (key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey);
+      if (!isUndo && !isRedo) return;
+
+      // Never intercept inside text inputs, textareas, or CodeMirror editors
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.isContentEditable ||
+          active.closest('.cm-editor, .pc-note-popover'))
+      ) {
+        return;
+      }
+
+      const mdView = this.getActiveMainMarkdownView();
+      if (!mdView || mdView.getMode?.() !== 'preview' || !mdView.file) return;
+
+      const filePath = mdView.file.path;
+      const stack = isUndo ? this.undoStacks.get(filePath) : this.redoStacks.get(filePath);
+      if (!stack || !stack.length) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      if (isUndo) this.undoLastAnnotation(mdView);
+      else this.redoLastAnnotation(mdView);
+    };
+
     document.addEventListener('mouseup', this.onMouseUp, true);
+    document.addEventListener('keydown', this.onKeyDownDoc, true);
     document.addEventListener('keyup', this.onKeyUp, true);
     document.addEventListener('pointerdown', this.onPointerDownDoc, true);
     document.addEventListener('click', this.onClickDoc, true);
@@ -1114,6 +1154,126 @@ class ReadingAnnotatorController {
     return null;
   }
 
+  showToast(msg) {
+    if (!this.toastEl) return;
+    clearTimeout(this._toastTimer);
+    this.toastEl.textContent = msg;
+    this.toastEl.classList.add('is-visible');
+    this._toastTimer = setTimeout(() => {
+      this.toastEl?.classList.remove('is-visible');
+    }, 1250);
+  }
+
+  pushUndoEntry(filePath, before, after, scrollTop) {
+    if (!filePath || before === after) return;
+    let stack = this.undoStacks.get(filePath);
+    if (!stack) {
+      stack = [];
+      this.undoStacks.set(filePath, stack);
+    }
+    stack.push({ before, after, scrollTop });
+    if (stack.length > 50) stack.shift();
+    this.redoStacks.set(filePath, []);
+  }
+
+  async undoLastAnnotation(mdView) {
+    if (this._mutating || !mdView?.file) return false;
+    const file = mdView.file;
+    const stack = this.undoStacks.get(file.path);
+    if (!stack || !stack.length) return false;
+
+    const previewEl = mdView.previewMode?.renderer?.previewEl;
+    const entry = stack.pop();
+    this._mutating = true;
+    let applied = false;
+    try {
+      await this.app.vault.process(file, (content) => {
+        if (content !== entry.after) return content;
+        applied = true;
+        return entry.before;
+      });
+      if (applied) {
+        let rStack = this.redoStacks.get(file.path);
+        if (!rStack) {
+          rStack = [];
+          this.redoStacks.set(file.path, rStack);
+        }
+        rStack.push(entry);
+        if (rStack.length > 50) rStack.shift();
+
+        const targetScroll = previewEl ? previewEl.scrollTop : entry.scrollTop;
+        if (previewEl && typeof targetScroll === 'number') {
+          const restore = () => {
+            if (Math.abs(previewEl.scrollTop - targetScroll) > 6) previewEl.scrollTop = targetScroll;
+          };
+          requestAnimationFrame(restore);
+          setTimeout(restore, 90);
+        }
+        this.hideToolbar();
+        this.hideNotePopover();
+        this.hideHoverCard();
+        this.showToast('已撤回标注');
+      } else {
+        this.showToast('文档已被手动修改，无法撤回');
+      }
+    } finally {
+      this._mutating = false;
+    }
+    if (applied) {
+      this.scheduleSummaryBadgeUpdate();
+      if (this.summaryOpen) setTimeout(() => this.renderSummaryList(), 120);
+    }
+    return applied;
+  }
+
+  async redoLastAnnotation(mdView) {
+    if (this._mutating || !mdView?.file) return false;
+    const file = mdView.file;
+    const rStack = this.redoStacks.get(file.path);
+    if (!rStack || !rStack.length) return false;
+
+    const previewEl = mdView.previewMode?.renderer?.previewEl;
+    const entry = rStack.pop();
+    this._mutating = true;
+    let applied = false;
+    try {
+      await this.app.vault.process(file, (content) => {
+        if (content !== entry.before) return content;
+        applied = true;
+        return entry.after;
+      });
+      if (applied) {
+        let uStack = this.undoStacks.get(file.path);
+        if (!uStack) {
+          uStack = [];
+          this.undoStacks.set(file.path, uStack);
+        }
+        uStack.push(entry);
+        if (uStack.length > 50) uStack.shift();
+
+        const targetScroll = previewEl ? previewEl.scrollTop : entry.scrollTop;
+        if (previewEl && typeof targetScroll === 'number') {
+          const restore = () => {
+            if (Math.abs(previewEl.scrollTop - targetScroll) > 6) previewEl.scrollTop = targetScroll;
+          };
+          requestAnimationFrame(restore);
+          setTimeout(restore, 90);
+        }
+        this.hideToolbar();
+        this.hideNotePopover();
+        this.hideHoverCard();
+        this.showToast('已重做标注');
+      }
+    } finally {
+      this._mutating = false;
+    }
+    if (applied) {
+      this.scheduleSummaryBadgeUpdate();
+      if (this.summaryOpen) setTimeout(() => this.renderSummaryList(), 120);
+    }
+    return applied;
+  }
+
   async mutateActiveSection(transformFn) {
     const ctx = this.activeSelectionCtx;
     if (!ctx || !ctx.file || !ctx.section || ctx.copyOnly || this._mutating) return false;
@@ -1128,6 +1288,8 @@ class ReadingAnnotatorController {
 
     this._mutating = true;
     let changed = false;
+    let beforeFull = null;
+    let afterFull = null;
     try {
       await this.app.vault.process(ctx.file, (content) => {
         const lines = content.split('\n');
@@ -1139,9 +1301,15 @@ class ReadingAnnotatorController {
         if (typeof nextBlock !== 'string' || nextBlock === blockSrc) return content;
 
         changed = true;
+        beforeFull = content;
         lines.splice(safeStart, safeEnd - safeStart + 1, ...nextBlock.split('\n'));
-        return lines.join('\n');
+        afterFull = lines.join('\n');
+        return afterFull;
       });
+
+      if (changed && beforeFull !== null && afterFull !== null) {
+        this.pushUndoEntry(ctx.file.path, beforeFull, afterFull, savedScroll);
+      }
 
       if (changed && previewEl && savedScroll !== null) {
         const restore = () => {
@@ -1463,16 +1631,25 @@ class ReadingAnnotatorController {
 
   async removeAnnotationBySpan(file, item) {
     if (!file || !item) return;
+    let beforeFull = null;
+    let afterFull = null;
     await this.app.vault.process(file, (content) => {
       if (content.slice(item.absStart, item.absEnd) === item.raw) {
-        return content.slice(0, item.absStart) + item.text + content.slice(item.absEnd);
+        beforeFull = content;
+        afterFull = content.slice(0, item.absStart) + item.text + content.slice(item.absEnd);
+        return afterFull;
       }
       const idx = content.indexOf(item.raw);
       if (idx >= 0) {
-        return content.slice(0, idx) + item.text + content.slice(idx + item.raw.length);
+        beforeFull = content;
+        afterFull = content.slice(0, idx) + item.text + content.slice(idx + item.raw.length);
+        return afterFull;
       }
       return content;
     });
+    if (beforeFull !== null && afterFull !== null) {
+      this.pushUndoEntry(file.path, beforeFull, afterFull, null);
+    }
     this.scheduleSummaryBadgeUpdate();
     await this.renderSummaryList();
   }
@@ -1526,9 +1703,11 @@ class ReadingAnnotatorController {
   destroy() {
     clearTimeout(this.selTimer);
     clearTimeout(this._badgeTimer);
+    clearTimeout(this._toastTimer);
     clearTimeout(this.hoverShowTimer);
     clearTimeout(this.hoverHideTimer);
     document.removeEventListener('mouseup', this.onMouseUp, true);
+    document.removeEventListener('keydown', this.onKeyDownDoc, true);
     document.removeEventListener('keyup', this.onKeyUp, true);
     document.removeEventListener('pointerdown', this.onPointerDownDoc, true);
     document.removeEventListener('click', this.onClickDoc, true);
@@ -1539,6 +1718,7 @@ class ReadingAnnotatorController {
     this.notePopEl?.remove();
     this.hoverCardEl?.remove();
     this.summaryEl?.remove();
+    this.toastEl?.remove();
   }
 }
 
