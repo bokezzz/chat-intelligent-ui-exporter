@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS = {
   aiBaseUrl: 'https://api.deepseek.com/v1',
   aiApiKey: '',
   aiModel: 'deepseek-chat',
+  aiCachedModels: [],
   aiSystemPrompt: DEFAULT_AI_SYSTEM_PROMPT
 };
 
@@ -6321,6 +6322,83 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
     return `${raw}/chat/completions`;
   }
 
+  resolveAiModelsEndpoint() {
+    const raw = String(this.settings.aiBaseUrl || '').trim().replace(/\/+$/, '');
+    if (!raw) return '';
+    if (/\/chat\/completions$/i.test(raw)) return raw.replace(/\/chat\/completions$/i, '/models');
+    if (/\/models$/i.test(raw)) return raw;
+    return `${raw}/models`;
+  }
+
+  async setAiModel(modelId) {
+    const clean = String(modelId || '').trim();
+    if (!clean) return;
+    this.settings.aiModel = clean;
+    await this.saveSettings();
+    this.annotator?.syncAiModelSelectors?.();
+  }
+
+  async fetchAiModels(force = false) {
+    if (!force && Array.isArray(this._liveAiModels) && this._liveAiModels.length > 0) {
+      return this._liveAiModels;
+    }
+    const url = this.resolveAiModelsEndpoint();
+    if (!url) return Array.isArray(this.settings.aiCachedModels) ? this.settings.aiCachedModels : [];
+
+    const apiKey = String(this.settings.aiApiKey || '').trim();
+    const headers = {};
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+    let rawData = null;
+    try {
+      if (typeof fetch === 'function') {
+        const res = await fetch(url, { method: 'GET', headers });
+        if (res.ok) rawData = await res.json();
+      }
+    } catch (_) {}
+
+    if (!rawData) {
+      try {
+        const resp = await requestUrl({ url, method: 'GET', headers, throw: false });
+        if (resp.status >= 200 && resp.status < 300) rawData = resp.json;
+      } catch (_) {}
+    }
+
+    const rawList = Array.isArray(rawData?.data)
+      ? rawData.data
+      : Array.isArray(rawData?.models)
+        ? rawData.models
+        : [];
+    if (!rawList.length) {
+      return Array.isArray(this.settings.aiCachedModels) ? this.settings.aiCachedModels : [];
+    }
+
+    const seen = new Set();
+    const models = [];
+    for (const item of rawList) {
+      const id = String(item?.id || item?.name || '').trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const disp = String(item?.display_name || item?.name || '').trim();
+      const label = disp && disp !== id ? `${disp} (${id})` : id;
+      models.push({ id, label, shortLabel: disp || id });
+    }
+
+    // Prioritize routing groups (`auto/*`) at the top for quick access
+    models.sort((a, b) => {
+      const aAuto = a.id.startsWith('auto/') ? 0 : 1;
+      const bAuto = b.id.startsWith('auto/') ? 0 : 1;
+      if (aAuto !== bAuto) return aAuto - bAuto;
+      return a.label.localeCompare(b.label);
+    });
+
+    this._liveAiModels = models;
+    this.settings.aiCachedModels = models.slice(0, 120);
+    await this.saveSettings();
+    this.annotator?.syncAiModelSelectors?.();
+    return models;
+  }
+
   isAiConfigured() {
     const endpoint = this.resolveAiEndpoint();
     const model = String(this.settings.aiModel || '').trim();
@@ -6598,18 +6676,90 @@ class CompanionSettingTab extends PluginSettingTab {
           });
       });
 
+    let modelDropdownEl = null;
+    let modelTextComp = null;
+
+    const populateModelDropdown = (models) => {
+      if (!modelDropdownEl) return;
+      const cur = String(this.plugin.settings.aiModel || '').trim();
+      modelDropdownEl.replaceChildren();
+      const list = Array.isArray(models) ? models : [];
+      if (!list.length) {
+        const opt = document.createElement('option');
+        opt.value = cur;
+        opt.textContent = cur ? `${cur}（点击右侧刷新获取列表）` : '尚未拉取模型，请点击刷新';
+        modelDropdownEl.appendChild(opt);
+        return;
+      }
+      let hasCur = false;
+      for (const m of list) {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.label || m.id;
+        if (m.id === cur) hasCur = true;
+        modelDropdownEl.appendChild(opt);
+      }
+      if (cur && !hasCur) {
+        const customOpt = document.createElement('option');
+        customOpt.value = cur;
+        customOpt.textContent = `${cur}（当前自定义）`;
+        modelDropdownEl.insertBefore(customOpt, modelDropdownEl.firstChild);
+      }
+      modelDropdownEl.value = cur || list[0].id;
+    };
+
     new Setting(containerEl)
-      .setName('模型名称（Model）')
-      .setDesc('例如 deepseek-chat、gpt-4o-mini、Qwen/Qwen2.5-72B-Instruct 等')
-      .addText((text) =>
+      .setName('选择模型（自动拉取）')
+      .setDesc('自动从当前 Base URL 的 /models 接口拉取可选模型列表，也可在下方手动输入')
+      .addDropdown((dd) => {
+        modelDropdownEl = dd.selectEl;
+        modelDropdownEl.style.maxWidth = '260px';
+        populateModelDropdown(this.plugin._liveAiModels || this.plugin.settings.aiCachedModels || []);
+        dd.onChange(async (value) => {
+          if (!value) return;
+          await this.plugin.setAiModel(value);
+          modelTextComp?.setValue(value);
+        });
+      })
+      .addButton((btn) =>
+        btn.setButtonText('刷新列表').onClick(async () => {
+          btn.setDisabled(true);
+          btn.setButtonText('拉取中…');
+          try {
+            const list = await this.plugin.fetchAiModels(true);
+            populateModelDropdown(list);
+            if (list.length) {
+              new Notice(`已获取 ${list.length} 个可用模型`, 3000);
+            } else {
+              new Notice('未从接口获取到模型列表，请检查 Base URL 或手动输入模型名', 4000);
+            }
+          } finally {
+            btn.setDisabled(false);
+            btn.setButtonText('刷新列表');
+          }
+        })
+      );
+
+    new Setting(containerEl)
+      .setName('手动指定模型 ID（可选兜底）')
+      .setDesc('如果接口不支持 /models 列表，可直接在这里输入模型名，例如 deepseek-chat')
+      .addText((text) => {
+        modelTextComp = text;
         text
           .setPlaceholder('deepseek-chat')
           .setValue(this.plugin.settings.aiModel || '')
           .onChange(async (value) => {
-            this.plugin.settings.aiModel = value.trim();
-            await this.plugin.saveSettings();
-          })
-      );
+            await this.plugin.setAiModel(value.trim());
+            populateModelDropdown(this.plugin._liveAiModels || this.plugin.settings.aiCachedModels || []);
+          });
+      });
+
+    // Silently refresh live model list when opening settings tab
+    this.plugin.fetchAiModels(false).then((list) => {
+      if (list && list.length && modelDropdownEl?.isConnected) {
+        populateModelDropdown(list);
+      }
+    }).catch(() => {});
 
     new Setting(containerEl)
       .setName('自定义系统提示词（System Prompt）')

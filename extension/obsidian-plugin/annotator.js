@@ -738,19 +738,32 @@ class ReadingAnnotatorController {
       }
     });
 
-    // Answer Field + Ask AI button
+    // Answer Field + Model Picker + Ask AI button
     const aLabelRow = document.createElement('div');
     aLabelRow.className = 'pc-qa-field-head';
     const aLabel = document.createElement('span');
     aLabel.className = 'pc-qa-field-label';
     aLabel.textContent = '解答（A）';
 
+    const aHeadRight = document.createElement('div');
+    aHeadRight.className = 'pc-qa-ai-controls';
+
+    this.qaModelSelectEl = document.createElement('select');
+    this.qaModelSelectEl.className = 'pc-ai-model-select';
+    this.qaModelSelectEl.title = '切换 AI 模型';
+    this.qaModelSelectEl.addEventListener('change', () => {
+      if (this.qaModelSelectEl.value) {
+        this.plugin?.setAiModel?.(this.qaModelSelectEl.value);
+      }
+    });
+
     this.qaAskAiBtn = document.createElement('button');
     this.qaAskAiBtn.type = 'button';
     this.qaAskAiBtn.className = 'pc-qa-ai-btn';
     this.qaAskAiBtn.innerHTML = `${ICON_SPARKLE}<span>AI 实时解答</span>`;
     this.qaAskAiBtn.addEventListener('click', () => this.handleQaAiTrigger());
-    aLabelRow.append(aLabel, this.qaAskAiBtn);
+    aHeadRight.append(this.qaModelSelectEl, this.qaAskAiBtn);
+    aLabelRow.append(aLabel, aHeadRight);
 
     this.qaAnswerInputEl = document.createElement('textarea');
     this.qaAnswerInputEl.className = 'pc-note-pop-input pc-qa-a-input';
@@ -963,6 +976,38 @@ class ReadingAnnotatorController {
     this.summaryAiPaneEl = document.createElement('div');
     this.summaryAiPaneEl.className = 'pc-summary-pane pc-ai-pane';
 
+    const aiModelBar = document.createElement('div');
+    aiModelBar.className = 'pc-ai-model-bar';
+    const aiModelLbl = document.createElement('span');
+    aiModelLbl.className = 'pc-ai-model-bar-label';
+    aiModelLbl.textContent = '模型';
+    this.docAiModelSelectEl = document.createElement('select');
+    this.docAiModelSelectEl.className = 'pc-ai-model-select is-wide';
+    this.docAiModelSelectEl.title = '切换 AI 模型';
+    this.docAiModelSelectEl.addEventListener('change', () => {
+      if (this.docAiModelSelectEl.value) {
+        this.plugin?.setAiModel?.(this.docAiModelSelectEl.value);
+      }
+    });
+    const aiModelRefresh = document.createElement('button');
+    aiModelRefresh.type = 'button';
+    aiModelRefresh.className = 'pc-qa-mini-act';
+    aiModelRefresh.textContent = '刷新';
+    aiModelRefresh.title = '重新从接口拉取可用模型列表';
+    aiModelRefresh.addEventListener('click', async () => {
+      aiModelRefresh.disabled = true;
+      aiModelRefresh.textContent = '…';
+      try {
+        const list = await this.plugin?.fetchAiModels?.(true);
+        this.syncAiModelSelectors();
+        this.showToast(list?.length ? `已刷新 ${list.length} 个模型` : '未获取到模型列表');
+      } finally {
+        aiModelRefresh.disabled = false;
+        aiModelRefresh.textContent = '刷新';
+      }
+    });
+    aiModelBar.append(aiModelLbl, this.docAiModelSelectEl, aiModelRefresh);
+
     this.docAiMessagesEl = document.createElement('div');
     this.docAiMessagesEl.className = 'pc-ai-messages';
 
@@ -987,7 +1032,7 @@ class ReadingAnnotatorController {
     this.docAiSendBtn.addEventListener('click', () => this.handleDocAiSendClick());
 
     docAiComposer.append(this.docAiInputEl, this.docAiSendBtn);
-    this.summaryAiPaneEl.append(this.docAiMessagesEl, docAiComposer);
+    this.summaryAiPaneEl.append(aiModelBar, this.docAiMessagesEl, docAiComposer);
 
     this.summaryEl.append(sumHead, this.summaryListPaneEl, this.summaryAiPaneEl);
     document.body.appendChild(this.summaryEl);
@@ -1904,6 +1949,8 @@ class ReadingAnnotatorController {
     this.qaDelBtn.style.display = initQ || initA ? '' : 'none';
     this.qaConfigHintEl.classList.toggle('is-visible', !this.plugin?.isAiConfigured?.());
     this.updateQaAiButtonState(false);
+    this.syncAiModelSelectors();
+    this.plugin?.fetchAiModels?.(false)?.then(() => this.syncAiModelSelectors())?.catch(() => {});
 
     this.qaPopEl.classList.add('is-visible');
     this.positionQaPopover(ctx.rect);
@@ -2262,6 +2309,39 @@ class ReadingAnnotatorController {
     }
   }
 
+  syncAiModelSelectors() {
+    const models = this.plugin?._liveAiModels || this.plugin?.settings?.aiCachedModels || [];
+    const cur = String(this.plugin?.settings?.aiModel || '').trim();
+    const fill = (selEl, compact) => {
+      if (!selEl) return;
+      selEl.replaceChildren();
+      if (!models.length) {
+        const opt = document.createElement('option');
+        opt.value = cur;
+        opt.textContent = cur || '未选模型';
+        selEl.appendChild(opt);
+        return;
+      }
+      let hasCur = false;
+      for (const m of models) {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = compact ? m.shortLabel || m.id : m.label || m.id;
+        if (m.id === cur) hasCur = true;
+        selEl.appendChild(opt);
+      }
+      if (cur && !hasCur) {
+        const opt = document.createElement('option');
+        opt.value = cur;
+        opt.textContent = cur;
+        selEl.insertBefore(opt, selEl.firstChild);
+      }
+      selEl.value = cur || models[0].id;
+    };
+    fill(this.qaModelSelectEl, true);
+    fill(this.docAiModelSelectEl, false);
+  }
+
   syncSummaryTabUI() {
     const isAi = this.summaryTab === 'ai';
     this.tabListBtn?.classList.toggle('is-active', !isAi);
@@ -2270,6 +2350,10 @@ class ReadingAnnotatorController {
     this.summaryAiPaneEl?.classList.toggle('is-active', isAi);
     if (this.summaryExportBtn) this.summaryExportBtn.style.display = isAi ? 'none' : '';
     if (this.docAiClearBtn) this.docAiClearBtn.style.display = isAi ? '' : 'none';
+    if (isAi) {
+      this.syncAiModelSelectors();
+      this.plugin?.fetchAiModels?.(false)?.then(() => this.syncAiModelSelectors())?.catch(() => {});
+    }
   }
 
   closeSummaryDrawer() {
