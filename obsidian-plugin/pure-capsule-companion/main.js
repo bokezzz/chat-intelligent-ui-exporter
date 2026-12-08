@@ -6227,6 +6227,27 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
       } else if (annot && copyText) {
         menu.addItem((item) =>
           item
+            .setTitle('记下疑问 / 问 AI')
+            .setIcon('help-circle')
+            .onClick(() =>
+              annot.openStandaloneQaEditor({
+                view,
+                file,
+                selectedText: copyText,
+                targetEl: e.target instanceof Element ? e.target : null,
+                rect: {
+                  left: e.clientX,
+                  top: e.clientY,
+                  right: e.clientX,
+                  bottom: e.clientY,
+                  width: 0,
+                  height: 0
+                }
+              })
+            )
+        );
+        menu.addItem((item) =>
+          item
             .setTitle('问 AI（针对选中内容）')
             .setIcon('sparkles')
             .onClick(() =>
@@ -6406,6 +6427,30 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
   async saveAiHistoryStore(storeObj) {
     try {
       const p = this.getAiHistoryFilePath();
+      await this.app.vault.adapter.write(p, JSON.stringify(storeObj || {}, null, 2));
+    } catch (_) {}
+  }
+
+  getStandaloneQaFilePath() {
+    const dir = this.manifest?.dir || '.obsidian/plugins/pure-capsule-companion';
+    return `${dir}/qa-notes.json`;
+  }
+
+  async loadStandaloneQaStore() {
+    try {
+      const p = this.getStandaloneQaFilePath();
+      if (await this.app.vault.adapter.exists(p)) {
+        const raw = await this.app.vault.adapter.read(p);
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    return {};
+  }
+
+  async saveStandaloneQaStore(storeObj) {
+    try {
+      const p = this.getStandaloneQaFilePath();
       await this.app.vault.adapter.write(p, JSON.stringify(storeObj || {}, null, 2));
     } catch (_) {}
   }

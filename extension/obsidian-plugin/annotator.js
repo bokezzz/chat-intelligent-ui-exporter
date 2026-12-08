@@ -551,11 +551,13 @@ class ReadingAnnotatorController {
     this.summaryTab = 'list'; // 'list' | 'ai'
     this.summaryFilter = 'all'; // 'all' | 'notes' | 'qa' | colorId
     this.docChatHistories = new Map(); // filePath -> Array<{ role, content, displayText?, images?, anchor? }>
+    this.standaloneQaByFile = new Map(); // filePath -> Array<{ id, quote, question, answer, line, heading }>
     this.docPendingImages = []; // Array<dataUrl>
     this.qaPendingImages = []; // Array<dataUrl>
     this.docAiCurrentAnchor = null; // { line, heading, snippet }
     this.docAiAbortCtrl = null;
     this._historyLoaded = false;
+    this._standaloneQaLoaded = false;
     this.selTimer = null;
     this._badgeTimer = null;
     this._toastTimer = null;
@@ -566,7 +568,34 @@ class ReadingAnnotatorController {
     this.mountUI();
     this.bindEvents();
     this.hydrateAiHistories();
+    this.hydrateStandaloneQa();
     this.scheduleSummaryBadgeUpdate();
+  }
+
+  async hydrateStandaloneQa() {
+    if (this._standaloneQaLoaded || !this.plugin?.loadStandaloneQaStore) return;
+    this._standaloneQaLoaded = true;
+    try {
+      const store = await this.plugin.loadStandaloneQaStore();
+      for (const [path, list] of Object.entries(store || {})) {
+        if (Array.isArray(list) && list.length) {
+          this.standaloneQaByFile.set(path, list);
+        }
+      }
+      this.scheduleSummaryBadgeUpdate();
+      if (this.summaryOpen && this.summaryTab === 'list') {
+        this.renderSummaryList();
+      }
+    } catch (_) {}
+  }
+
+  persistStandaloneQa() {
+    if (!this.plugin?.saveStandaloneQaStore) return;
+    const out = {};
+    for (const [path, list] of this.standaloneQaByFile.entries()) {
+      if (Array.isArray(list) && list.length) out[path] = list;
+    }
+    this.plugin.saveStandaloneQaStore(out);
   }
 
   async hydrateAiHistories() {
@@ -2202,9 +2231,33 @@ class ReadingAnnotatorController {
     this.openQaEditor();
   }
 
+  openStandaloneQaEditor({ view, file, selectedText, targetEl = null, rect = null, existingItem = null }) {
+    if (!file) return;
+    const anchor = existingItem
+      ? { line: existingItem.line ?? 0, heading: existingItem.heading || '', snippet: '' }
+      : this.captureReadingAnchor(targetEl) || { line: 0, heading: '', snippet: '' };
+    this.activeSelectionCtx = {
+      view,
+      file,
+      section: targetEl ? this.findSectionForNode(view, targetEl) : null,
+      selectedText: normalizeWs(selectedText || existingItem?.plainText || '').trim(),
+      prefix: '',
+      suffix: '',
+      rect: rect || { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 0, height: 0 },
+      existingMarkEl: null,
+      copyOnly: false,
+      standalone: true,
+      standaloneId: existingItem?.id || null,
+      standaloneAnchor: anchor,
+      initQ: existingItem?.question || '',
+      initA: existingItem?.answer || ''
+    };
+    this.openQaEditor();
+  }
+
   openQaEditor() {
     const ctx = this.activeSelectionCtx;
-    if (!ctx || ctx.copyOnly) return;
+    if (!ctx || (ctx.copyOnly && !ctx.standalone)) return;
 
     this.hideHoverCard();
     this.hideNotePopover();
@@ -2222,6 +2275,10 @@ class ReadingAnnotatorController {
     const quote = ctx.selectedText.length > 48 ? ctx.selectedText.slice(0, 48) + '…' : ctx.selectedText;
     this.qaQuoteEl.textContent = `“${quote}”`;
 
+    if (this.qaColorRowEl) {
+      this.qaColorRowEl.style.display = ctx.standalone ? 'none' : '';
+    }
+
     const initColor = ctx.existingMarkEl
       ? ctx.existingMarkEl.tagName === 'U'
         ? 'none'
@@ -2229,12 +2286,16 @@ class ReadingAnnotatorController {
       : 'none';
     this.setEditingQaColor(initColor);
 
-    const initQ = ctx.existingMarkEl?.getAttribute('data-q')
-      ? unescapeHtmlAttr(ctx.existingMarkEl.getAttribute('data-q'))
-      : '';
-    const initA = ctx.existingMarkEl?.getAttribute('data-a')
-      ? unescapeHtmlAttr(ctx.existingMarkEl.getAttribute('data-a'))
-      : '';
+    const initQ = ctx.standalone
+      ? ctx.initQ || ''
+      : ctx.existingMarkEl?.getAttribute('data-q')
+        ? unescapeHtmlAttr(ctx.existingMarkEl.getAttribute('data-q'))
+        : '';
+    const initA = ctx.standalone
+      ? ctx.initA || ''
+      : ctx.existingMarkEl?.getAttribute('data-a')
+        ? unescapeHtmlAttr(ctx.existingMarkEl.getAttribute('data-a'))
+        : '';
 
     this.qaQuestionInputEl.value = initQ;
     this.qaAnswerInputEl.value = initA;
@@ -2634,6 +2695,43 @@ class ReadingAnnotatorController {
     const aText = this.qaAnswerInputEl.value.trim();
     if (!this.editingQaCtx) return;
 
+    // Standalone Q&A (from interactive Shadow DOM cards, formulas, or non-inline selections)
+    if (this.editingQaCtx.standalone && this.editingQaCtx.file) {
+      if (!qText && !aText) {
+        this.hideQaPopover();
+        return;
+      }
+      const filePath = this.editingQaCtx.file.path;
+      let list = this.standaloneQaByFile.get(filePath);
+      if (!list) {
+        list = [];
+        this.standaloneQaByFile.set(filePath, list);
+      }
+      const anchor = this.editingQaCtx.standaloneAnchor || { line: 0, heading: '' };
+      if (this.editingQaCtx.standaloneId) {
+        const existing = list.find((it) => it.id === this.editingQaCtx.standaloneId);
+        if (existing) {
+          existing.question = qText;
+          existing.answer = aText;
+        }
+      } else {
+        list.push({
+          id: `sqa_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          quote: this.editingQaCtx.selectedText || '',
+          question: qText,
+          answer: aText,
+          line: typeof anchor.line === 'number' ? anchor.line : 0,
+          heading: anchor.heading || ''
+        });
+      }
+      this.persistStandaloneQa();
+      this.scheduleSummaryBadgeUpdate();
+      if (this.summaryOpen && this.summaryTab === 'list') this.renderSummaryList();
+      this.hideQaPopover();
+      this.showToast(aText ? '已保存疑问与解答' : '已记下疑问');
+      return;
+    }
+
     const chosenColor = this.editingQaColor || 'none';
     this.activeSelectionCtx = this.editingQaCtx;
     const ok = await this.mutateActiveSection((blockSrc, ctx) => {
@@ -2663,6 +2761,20 @@ class ReadingAnnotatorController {
   }
 
   async deleteQaOnly() {
+    if (this.editingQaCtx?.standalone && this.editingQaCtx.file && this.editingQaCtx.standaloneId) {
+      const fp = this.editingQaCtx.file.path;
+      const list = this.standaloneQaByFile.get(fp) || [];
+      this.standaloneQaByFile.set(
+        fp,
+        list.filter((it) => it.id !== this.editingQaCtx.standaloneId)
+      );
+      this.persistStandaloneQa();
+      this.scheduleSummaryBadgeUpdate();
+      if (this.summaryOpen && this.summaryTab === 'list') this.renderSummaryList();
+      this.hideQaPopover();
+      this.showToast('已删除疑问');
+      return;
+    }
     if (!this.editingQaCtx?.existingMarkEl) {
       this.hideQaPopover();
       return;
@@ -3108,6 +3220,31 @@ class ReadingAnnotatorController {
     this._badgeTimer = setTimeout(() => this.updateTopBadge(), 160);
   }
 
+  async getAllAnnotationsForFile(file) {
+    if (!file) return [];
+    await this.hydrateStandaloneQa();
+    const raw = await this.app.vault.cachedRead(file);
+    const inlineList = parseAllAnnotations(raw);
+    const standaloneRaw = this.standaloneQaByFile.get(file.path) || [];
+    const standaloneList = standaloneRaw.map((s) => ({
+      type: 'standalone-qa',
+      standalone: true,
+      id: s.id,
+      color: 'none',
+      note: '',
+      question: s.question || '',
+      answer: s.answer || '',
+      text: s.quote || '',
+      plainText: s.quote || '',
+      line: typeof s.line === 'number' ? s.line : 0,
+      heading: s.heading || '',
+      absStart: 0,
+      absEnd: 0,
+      raw: ''
+    }));
+    return [...inlineList, ...standaloneList].sort((a, b) => (a.line || 0) - (b.line || 0));
+  }
+
   async updateTopBadge() {
     const btn = document.querySelector('.apple-top-annot-btn');
     if (!btn) return;
@@ -3119,8 +3256,7 @@ class ReadingAnnotatorController {
       return;
     }
     try {
-      const raw = await this.app.vault.cachedRead(file);
-      const list = parseAllAnnotations(raw);
+      const list = await this.getAllAnnotationsForFile(file);
       btn.dataset.count = list.length > 0 ? String(list.length) : '';
       btn.classList.toggle('has-items', list.length > 0);
     } catch (_) {
@@ -3138,8 +3274,7 @@ class ReadingAnnotatorController {
       return;
     }
 
-    const raw = await this.app.vault.cachedRead(file);
-    const all = parseAllAnnotations(raw);
+    const all = await this.getAllAnnotationsForFile(file);
     this.summaryCountEl.textContent = String(all.length);
 
     const filtered = all.filter((item) => {
@@ -3243,13 +3378,34 @@ class ReadingAnnotatorController {
       body.appendChild(metaRow);
 
       card.append(bar, body);
-      card.addEventListener('click', () => this.jumpToAnnotation(mdView, item));
+      card.addEventListener('click', () => {
+        this.jumpToAnnotation(mdView, item);
+        if (item.standalone) {
+          this.openStandaloneQaEditor({
+            view: mdView,
+            file,
+            selectedText: item.plainText,
+            existingItem: item
+          });
+        }
+      });
       this.summaryListEl.appendChild(card);
     }
   }
 
   async removeAnnotationBySpan(file, item) {
     if (!file || !item) return;
+    if (item.standalone && item.id) {
+      const list = this.standaloneQaByFile.get(file.path) || [];
+      this.standaloneQaByFile.set(
+        file.path,
+        list.filter((it) => it.id !== item.id)
+      );
+      this.persistStandaloneQa();
+      this.scheduleSummaryBadgeUpdate();
+      await this.renderSummaryList();
+      return;
+    }
     let beforeFull = null;
     let afterFull = null;
     await this.app.vault.process(file, (content) => {
@@ -3299,8 +3455,7 @@ class ReadingAnnotatorController {
     const mdView = this.getActiveMainMarkdownView();
     const file = mdView?.file;
     if (!file) return;
-    const raw = await this.app.vault.cachedRead(file);
-    const list = parseAllAnnotations(raw);
+    const list = await this.getAllAnnotationsForFile(file);
     if (!list.length) return;
 
     const out = [`## ${file.basename} · 标注与疑问摘录（共 ${list.length} 条）`, ''];
