@@ -1554,12 +1554,12 @@ class SidebarCapsuleBar {
 
   clampTipCenterX(rawX) {
     const halfW = this.cachedTipHalfW || 34;
-    const minX = Math.max(-10, 10 - this.cachedRectLeft + halfW);
+    const minX = Math.max(halfW - 2, 10 - this.cachedRectLeft + halfW);
     const maxX = Math.min(
-      this.cachedWidth + 14,
+      this.cachedWidth - halfW + 2,
       window.innerWidth - 10 - this.cachedRectLeft - halfW
     );
-    return maxX >= minX ? clamp(rawX, minX, maxX) : rawX;
+    return maxX >= minX ? clamp(rawX, minX, maxX) : this.cachedWidth / 2;
   }
 
   swapTooltipLabel(nextText) {
