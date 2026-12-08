@@ -1554,9 +1554,9 @@ class SidebarCapsuleBar {
 
   clampTipCenterX(rawX) {
     const halfW = this.cachedTipHalfW || 34;
-    const minX = Math.max(halfW - 2, 10 - this.cachedRectLeft + halfW);
+    const minX = Math.max(halfW + 4, 10 - this.cachedRectLeft + halfW);
     const maxX = Math.min(
-      this.cachedWidth - halfW + 2,
+      this.cachedWidth - halfW - 4,
       window.innerWidth - 10 - this.cachedRectLeft - halfW
     );
     return maxX >= minX ? clamp(rawX, minX, maxX) : this.cachedWidth / 2;
@@ -3461,7 +3461,7 @@ class OutlineRailController {
         locked.el.classList.add('is-active-reading');
         this.targetCursorY = locked.centerY;
         this.drawWaveTicks();
-        this.ensureSpringLoop();
+        this.startSpringLoop();
       }
       return;
     }
