@@ -30,6 +30,54 @@ const ICON_SEND = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" s
 const ICON_STOP = `<svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor"><rect x="3.5" y="3.5" width="9" height="9" rx="2"/></svg>`;
 const ICON_IMAGE = `<svg viewBox="0 0 16 16" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="2.8" width="11.6" height="10.4" rx="2"/><circle cx="5.8" cy="6.2" r="1.1"/><path d="m2.5 11.2 3.2-3.1 2.4 2.3 1.9-1.8 3.5 3.2"/></svg>`;
 
+const CARD_QA_SHADOW_CSS = `
+mark.pc-card-qa {
+  background: transparent;
+  color: inherit;
+  padding: 0 1px;
+  border-radius: 3px;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.8px;
+  text-underline-offset: 3.5px;
+  text-decoration-color: rgba(43, 138, 156, 0.78);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+mark.pc-card-qa:hover {
+  background-color: rgba(43, 138, 156, 0.10);
+}
+mark.pc-card-qa.is-solved {
+  text-decoration-color: rgba(46, 160, 107, 0.78);
+}
+mark.pc-card-qa.is-solved:hover {
+  background-color: rgba(46, 160, 107, 0.10);
+}
+mark.pc-card-qa::after {
+  content: "?";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-left: 3px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: super;
+  color: #ffffff;
+  background-color: #2b8a9c;
+  box-shadow: 0 1px 3px rgba(43, 138, 156, 0.35);
+}
+mark.pc-card-qa.is-solved::after {
+  content: "✓";
+  font-size: 8.5px;
+  background-color: #2ea06b;
+  box-shadow: 0 1px 3px rgba(46, 160, 107, 0.32);
+}
+`;
+
 function compressImageFileToDataUrl(file, maxEdge = 1600, quality = 0.86) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -583,10 +631,121 @@ class ReadingAnnotatorController {
         }
       }
       this.scheduleSummaryBadgeUpdate();
+      this.scheduleCardQaDecorate();
       if (this.summaryOpen && this.summaryTab === 'list') {
         this.renderSummaryList();
       }
     } catch (_) {}
+  }
+
+  scheduleCardQaDecorate() {
+    clearTimeout(this._cardQaTimer);
+    this._cardQaTimer = setTimeout(() => this.decorateStandaloneQaMarkers(), 80);
+  }
+
+  decorateStandaloneQaMarkers() {
+    const mdView = this.getActiveMainMarkdownView();
+    const file = mdView?.file;
+    const previewEl = mdView?.previewMode?.renderer?.previewEl;
+    if (!file || !previewEl) return;
+
+    const qaList = this.standaloneQaByFile.get(file.path) || [];
+    const hosts = previewEl.querySelectorAll('.gpt-dil-card-host');
+    if (!hosts.length) return;
+
+    for (const host of hosts) {
+      const shadow = host.shadowRoot;
+      if (!shadow) continue;
+
+      // 1. Clean up previous card Q&A wrappers cleanly
+      const oldMarks = shadow.querySelectorAll('mark.pc-card-qa');
+      for (const om of oldMarks) {
+        const parent = om.parentNode;
+        if (!parent) continue;
+        parent.replaceChild(document.createTextNode(om.textContent || ''), om);
+        parent.normalize();
+      }
+
+      if (!qaList.length) continue;
+
+      // 2. Ensure card Q&A stylesheet is present inside Shadow DOM
+      if (!shadow.querySelector('style.pc-card-qa-style')) {
+        const st = document.createElement('style');
+        st.className = 'pc-card-qa-style';
+        st.textContent = CARD_QA_SHADOW_CSS;
+        shadow.appendChild(st);
+      }
+
+      // 3. Wrap matching quote text nodes inside this card
+      for (const item of qaList) {
+        const q = String(item.quote || '').trim();
+        if (!q || q.length < 1) continue;
+        const walker = document.createTreeWalker(shadow, NodeFilter.SHOW_TEXT);
+        let node;
+        let matched = false;
+        while ((node = walker.nextNode())) {
+          const pEl = node.parentElement;
+          if (!pEl || pEl.closest('style, script, mark.pc-card-qa, svg')) continue;
+          const val = node.nodeValue || '';
+          const idx = val.indexOf(q);
+          if (idx < 0) continue;
+
+          const before = val.slice(0, idx);
+          const hit = val.slice(idx, idx + q.length);
+          const after = val.slice(idx + q.length);
+
+          const mark = document.createElement('mark');
+          mark.className = `pc-card-qa${item.answer && item.answer.trim() ? ' is-solved' : ''}`;
+          mark.dataset.sqaId = item.id;
+          mark.setAttribute('data-q', item.question || '');
+          mark.setAttribute('data-a', item.answer || '');
+          mark.textContent = hit;
+
+          mark.addEventListener('pointerenter', () => {
+            if (this.qaPopEl?.classList.contains('is-visible')) return;
+            clearTimeout(this.hoverHideTimer);
+            clearTimeout(this.hoverShowTimer);
+            this.hoverShowTimer = setTimeout(() => {
+              if (mark.isConnected && !this.qaPopEl?.classList.contains('is-visible')) {
+                this.hoverStandaloneItem = { item, view: mdView, file };
+                this.showHoverCardForMark(mark);
+              }
+            }, 150);
+          });
+          mark.addEventListener('pointerleave', () => {
+            clearTimeout(this.hoverShowTimer);
+            this.scheduleHideHoverCard();
+          });
+          mark.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            this.hideHoverCard();
+            this.openStandaloneQaEditor({
+              view: mdView,
+              file,
+              selectedText: item.quote,
+              existingItem: {
+                id: item.id,
+                plainText: item.quote,
+                question: item.question,
+                answer: item.answer,
+                line: item.line,
+                heading: item.heading
+              }
+            });
+          });
+
+          const frag = document.createDocumentFragment();
+          if (before) frag.appendChild(document.createTextNode(before));
+          frag.appendChild(mark);
+          if (after) frag.appendChild(document.createTextNode(after));
+          node.parentNode.replaceChild(frag, node);
+          matched = true;
+          break;
+        }
+        if (matched) continue;
+      }
+    }
   }
 
   persistStandaloneQa() {
@@ -1137,8 +1296,24 @@ class ReadingAnnotatorController {
       e.preventDefault();
       e.stopPropagation();
       const targetMark = this.hoverMarkEl;
+      const standaloneCtx = this.hoverStandaloneItem;
       this.hideHoverCard();
-      if (targetMark?.isConnected) {
+      if (standaloneCtx && targetMark?.classList?.contains('pc-card-qa')) {
+        const it = standaloneCtx.item;
+        this.openStandaloneQaEditor({
+          view: standaloneCtx.view,
+          file: standaloneCtx.file,
+          selectedText: it.quote,
+          existingItem: {
+            id: it.id,
+            plainText: it.quote,
+            question: it.question,
+            answer: it.answer,
+            line: it.line,
+            heading: it.heading
+          }
+        });
+      } else if (targetMark?.isConnected) {
         if (targetMark.hasAttribute('data-q')) {
           this.openQaEditorForMarkEl(targetMark);
         } else {
@@ -2726,6 +2901,7 @@ class ReadingAnnotatorController {
       }
       this.persistStandaloneQa();
       this.scheduleSummaryBadgeUpdate();
+      this.scheduleCardQaDecorate();
       if (this.summaryOpen && this.summaryTab === 'list') this.renderSummaryList();
       this.hideQaPopover();
       this.showToast(aText ? '已保存疑问与解答' : '已记下疑问');
@@ -2770,6 +2946,7 @@ class ReadingAnnotatorController {
       );
       this.persistStandaloneQa();
       this.scheduleSummaryBadgeUpdate();
+      this.scheduleCardQaDecorate();
       if (this.summaryOpen && this.summaryTab === 'list') this.renderSummaryList();
       this.hideQaPopover();
       this.showToast('已删除疑问');
@@ -3403,6 +3580,7 @@ class ReadingAnnotatorController {
       );
       this.persistStandaloneQa();
       this.scheduleSummaryBadgeUpdate();
+      this.scheduleCardQaDecorate();
       await this.renderSummaryList();
       return;
     }

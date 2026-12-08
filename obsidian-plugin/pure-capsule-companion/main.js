@@ -5013,6 +5013,7 @@ module.exports = class AppleTreeRailPlugin extends Plugin {
           const h = hostEl.offsetHeight;
           if (h > 20) this.recordCardHeight(heightKey, h);
         }
+        this.annotator?.scheduleCardQaDecorate?.();
       });
     } catch (err) {
       hostEl.classList.remove('is-deferred-card');
