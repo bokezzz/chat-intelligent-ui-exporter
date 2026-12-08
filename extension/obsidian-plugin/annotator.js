@@ -2701,27 +2701,48 @@ class ReadingAnnotatorController {
       return;
     }
     const isAi = this.summaryTab === 'ai';
+    const isEmptyAi = isAi && this.summaryAiPaneEl?.classList.contains('is-empty');
     const estW = isAi ? Math.min(468, window.innerWidth - 36) : 348;
-    const estH = isAi ? Math.min(640, window.innerHeight - 128) : Math.min(520, window.innerHeight - 96);
+    const realH = this.summaryEl.getBoundingClientRect().height;
+    const estH =
+      realH > 60
+        ? Math.min(realH, window.innerHeight - 72)
+        : isEmptyAi
+          ? 156
+          : isAi
+            ? Math.min(580, window.innerHeight - 96)
+            : Math.min(520, window.innerHeight - 96);
 
-    // Prefer placing right next to the clicked point without covering the click spot
-    let left = anchorPoint.x + 14;
-    if (left + estW > window.innerWidth - 16) {
-      left = anchorPoint.x - estW - 14;
-    }
-    if (left < 16) {
-      left = Math.max(16, Math.min(window.innerWidth - estW - 16, anchorPoint.x - estW / 2));
-    }
+    // Horizontally place near cursor (prefer slightly right, flip left if needed)
+    let left = anchorPoint.x - estW * 0.25;
+    left = Math.max(16, Math.min(window.innerWidth - estW - 16, left));
 
-    let top = anchorPoint.y - 36;
+    // Vertically align the bottom composer (input box) right near the cursor!
+    let top = isAi ? anchorPoint.y - estH + 46 : anchorPoint.y - 36;
+    if (top < 50) top = 50;
     if (top + estH > window.innerHeight - 16) {
-      top = window.innerHeight - estH - 16;
+      top = Math.max(50, window.innerHeight - estH - 16);
     }
-    top = Math.max(50, top);
 
     this.summaryEl.style.right = 'auto';
     this.summaryEl.style.left = `${Math.round(left)}px`;
     this.summaryEl.style.top = `${Math.round(top)}px`;
+  }
+
+  keepSummaryDrawerInViewport() {
+    if (!this.summaryEl || !this.summaryOpen || this.summaryEl.style.right !== 'auto') return;
+    requestAnimationFrame(() => {
+      const r = this.summaryEl.getBoundingClientRect();
+      if (!r.height) return;
+      let nextTop = r.top;
+      if (r.bottom > window.innerHeight - 16) {
+        nextTop = Math.max(50, window.innerHeight - r.height - 16);
+      }
+      if (nextTop < 50) nextTop = 50;
+      if (Math.abs(nextTop - r.top) > 2) {
+        this.summaryEl.style.top = `${Math.round(nextTop)}px`;
+      }
+    });
   }
 
   async openSummaryDrawer(tab = null, anchorPoint = null) {
@@ -2734,16 +2755,19 @@ class ReadingAnnotatorController {
     }
     this.docAiCurrentAnchor = this.captureReadingAnchor(anchorPoint?.targetEl || null);
     this.syncSummaryTabUI();
-    this.positionSummaryDrawer(anchorPoint);
-    this.summaryEl.classList.add('is-open');
 
     if (this.summaryTab === 'ai') {
       await this.hydrateAiHistories();
       this.renderDocAiMessages();
+      this.positionSummaryDrawer(anchorPoint);
+      this.summaryEl.classList.add('is-open');
+      this.keepSummaryDrawerInViewport();
       setTimeout(() => this.docAiInputEl?.focus(), 40);
       // Update badge count silently without blocking or flickering AI pane
       this.updateTopBadge();
     } else {
+      this.positionSummaryDrawer(anchorPoint);
+      this.summaryEl.classList.add('is-open');
       await this.renderSummaryList();
     }
   }
@@ -2886,10 +2910,12 @@ class ReadingAnnotatorController {
     if (this.docAiClearBtn) {
       this.docAiClearBtn.style.display = this.summaryTab === 'ai' && history.length > 0 ? '' : 'none';
     }
+    this.summaryAiPaneEl?.classList.toggle('is-empty', history.length === 0);
 
     if (!history.length) {
       return;
     }
+    this.keepSummaryDrawerInViewport();
 
     for (const msg of history) {
       if (msg.role === 'user' && msg.anchor && (msg.anchor.heading || typeof msg.anchor.line === 'number')) {
